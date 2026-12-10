@@ -59,3 +59,8 @@ Zur Assistenz gehört eine Android-Fassung. Sie liegt im selben Projekt: <https:
 ## Einfacher: Installationsskript (Linux)
 
 Statt der Handarbeit oben legt `./installieren.sh [Zielordner]` die Assistenz im Heimatordner an (Standard `~/assistenz`), erstellt die `.venv`, installiert die Pakete (mit `openwakeword` ohne Abhängigkeiten), trägt den Starter ins Anwendungsmenü ein und legt den Benutzerdienst an, ohne ihn zu aktivieren. Es braucht keine Administratorrechte. Mit `--ohne-pip` werden nur Dateien und Starter eingerichtet. Ein fertiges DEB-Paket gibt es noch nicht, weil die Assistenz ihre Daten neben dem Programm ablegt.
+
+
+## Hinweis zum Weckwort
+
+Das Weckwort-Modell „Alexa“ (openWakeWord) ist nicht Teil dieses Pakets. Nach Angabe seiner Quelle steht es unter CC BY-NC-SA, das heißt: nur nichtkommerzielle Nutzung. Bitte lies die Lizenz des Modells, bevor du es benutzt oder weitergibst.

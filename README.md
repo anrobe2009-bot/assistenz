@@ -36,3 +36,8 @@ Das Linphone SDK steht unter der GNU General Public License Version 3 (oder eine
 ## PC-Fassung (Linux, Windows)
 
 Die PC-Fassung liegt im Ordner `pc/` (Python, eigene README dort). Sie ist noch ein Quelltext-Paket zum Selbst-Einrichten, kein fertiges Installationspaket. Pakete für Linux und Windows folgen später.
+
+
+## Hinweis zum Weckwort
+
+Das Weckwort-Modell „Alexa“ (openWakeWord) ist nicht Teil dieses Pakets. Nach Angabe seiner Quelle steht es unter CC BY-NC-SA, das heißt: nur nichtkommerzielle Nutzung. Bitte lies die Lizenz des Modells, bevor du es benutzt oder weitergibst.
