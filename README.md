@@ -41,3 +41,8 @@ Die PC-Fassung liegt im Ordner `pc/` (Python, eigene README dort). Sie ist noch 
 ## Hinweis zum Weckwort
 
 Das Weckwort-Modell „Alexa“ (openWakeWord) ist nicht Teil dieses Pakets. Nach Angabe seiner Quelle steht es unter CC BY-NC-SA, das heißt: nur nichtkommerzielle Nutzung. Bitte lies die Lizenz des Modells, bevor du es benutzt oder weitergibst.
+
+
+## Windows testen: Tester gesucht
+
+Es gibt ein Windows-Paket (`assistenz-windows-1.3.0-ungetestet.zip` im Release v1.3.0). Es wurde automatisch bei GitHub gebaut und ist auf einem echten Windows-Rechner noch nicht ausprobiert. Wer Windows hat und testen mag: Ordner entpacken, `Assistenz.exe` starten, dann bitte als Issue im Repository berichten, was geht und was nicht. Das Weckwort-Modell ist nicht enthalten. Wir suchen ausdrücklich jemanden, der die Windows-Fassung testet.
