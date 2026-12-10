@@ -55,3 +55,7 @@ Mithilfe ist ausdrücklich erwünscht: Fehlermeldungen, Verbesserungen, Überset
 ## Android-App
 
 Zur Assistenz gehört eine Android-Fassung. Sie liegt im selben Projekt: <https://github.com/anrobe2009-bot/assistenz>
+
+## Einfacher: Installationsskript (Linux)
+
+Statt der Handarbeit oben legt `./installieren.sh [Zielordner]` die Assistenz im Heimatordner an (Standard `~/assistenz`), erstellt die `.venv`, installiert die Pakete (mit `openwakeword` ohne Abhängigkeiten), trägt den Starter ins Anwendungsmenü ein und legt den Benutzerdienst an, ohne ihn zu aktivieren. Es braucht keine Administratorrechte. Mit `--ohne-pip` werden nur Dateien und Starter eingerichtet. Ein fertiges DEB-Paket gibt es noch nicht, weil die Assistenz ihre Daten neben dem Programm ablegt.
