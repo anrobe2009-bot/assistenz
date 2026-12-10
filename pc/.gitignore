@@ -1,0 +1,34 @@
+# Virtuelle Umgebung und Zwischenspeicher
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Persoenliche Nutzerdaten - gehoeren nie ins Repository
+einstellungen.json
+gedaechtnis.json
+telefonbuch.json
+kontakte.json
+erinnerungen.json
+vorrat.json
+nachrichten_vorrat.json
+*.db
+*.sqlite*
+.env
+.env.*
+*.env
+schluessel.txt
+
+# Zwischenstaende, Protokolle, Sicherungen
+tmp*
+*.log
+*.bak
+*.bak_*
+*.vor_*
+
+# Geladene Modelle und Sprach-Zwischenspeicher
+weckwort-modelle/
+weckwort_training/
+weckwort_frei.json
+stimme_cache/

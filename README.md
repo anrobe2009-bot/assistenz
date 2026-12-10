@@ -32,3 +32,7 @@ Eigenes Projekt (Start 08.12.2026): Android-APK mit Sprachassistenz, ausgelegt f
 Diese App steht unter der GNU General Public License Version 3 (siehe `LICENSE`, Hinweise zu Drittsoftware in `DRITTLIZENZEN.md`).
 
 Das Linphone SDK steht unter der GNU General Public License Version 3 (oder einer kommerziellen Lizenz von Belledonne Communications). Mit dem SDK im APK gilt für die ganze App die GPLv3: Wer die APK weitergibt, muss den vollständigen Quelltext dieser App auf Verlangen mitliefern und darf die GPLv3 nicht einschränken. Für den eigenen Gebrauch ohne Weitergabe entsteht keine Pflicht. Die übrigen Bibliotheken (Apache 2.0, MIT) sind mit der GPLv3 verträglich. Das Weckwort-Modell (CC BY-NC-SA 4.0) ist nicht im APK.
+
+## PC-Fassung (Linux, Windows)
+
+Die PC-Fassung liegt im Ordner `pc/` (Python, eigene README dort). Sie ist noch ein Quelltext-Paket zum Selbst-Einrichten, kein fertiges Installationspaket. Pakete für Linux und Windows folgen später.

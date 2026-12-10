@@ -1,0 +1,35 @@
+[Unit]
+Description=Assistenz - Sprachassistentin Alexa
+Documentation=https://github.com/anrobe2009-bot/assistenz
+# Erst nach der grafischen Anmeldung und wenn der Ton bereit ist.
+After=graphical-session.target pipewire.service pipewire-pulse.service wireplumber.service
+Wants=pipewire-pulse.service
+PartOf=graphical-session.target
+ConditionPathExists=@INSTALLVERZEICHNIS@/.venv/bin/python
+# Hoechstens fuenf Neustarts in fuenf Minuten, dann gibt der Dienst auf.
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+WorkingDirectory=@INSTALLVERZEICHNIS@
+# Bildschirm (WAYLAND_DISPLAY, DISPLAY) bringt die Sitzung mit; Ton und
+# Sitzungsbus werden hier ausdruecklich gesetzt, sonst finden Mikrofon
+# und Lautsprecher den Tonserver nicht.
+Environment=XDG_RUNTIME_DIR=%t
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=%t/bus
+Environment=PULSE_SERVER=unix:%t/pulse/native
+Environment=QT_QPA_PLATFORM=wayland;xcb
+Environment=PYTHONUNBUFFERED=1
+ExecStart=@INSTALLVERZEICHNIS@/.venv/bin/python -u assi.py
+# Neustart nur bei Absturz. Beenden ueber das Symbol oder den
+# Sprachbefehl (Ende ohne Fehler) laesst sie in Ruhe.
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=15
+KillMode=control-group
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,352 @@
+# Assistenz - Aufbau
+
+Stand 13. August 2026. Diese Datei beschreibt, welche Datei was tut
+und wer wen ruft. Sie ergaenzt das Gedaechtnis im Memory Hub: Dort
+stehen Entscheidungen und Fehlerursachen, hier steht die Struktur.
+
+Der Assistent heisst Alexa. Name, Weckwort und Anrede stehen in
+einstellungen.json, nicht im Code.
+
+## Der Weg eines Satzes
+
+1. **assi_oww.py** hoert ortsfest auf das Weckwort, ueber
+   openWakeWord, ohne Netz.
+2. **assi_ohr.py**, Klasse `Aufnahme`, nimmt den Satz auf. Schwellen
+   aus der Einmessung in `mikrofon.json`.
+3. **assi_whisper.py** wandelt Ton in Text. faster-whisper, Modell
+   `small`, rund 1,1 Sekunden.
+4. **assi.py**, Methode `_bearbeiten`, entscheidet wer antwortet.
+5. **assi_fuehrer.py** fuehrt das Gespraech und ruft Werkzeuge.
+6. **assi_stimme.py** erzeugt die Sprachdatei ueber edge-tts.
+7. **assi_ton.py** spielt ab.
+
+## Der Vorfilter in _bearbeiten
+
+Ortsfest bleibt nur, wo Sekunden zaehlen oder wo ein Sprachmodell
+nicht raten darf. Die Reihenfolge ist zugleich die Rangfolge:
+
+    Notruf          112 und 110 - vor allem anderen
+    Stopp           haelt einen laufenden Notruf an
+    Telefon         annehmen, ablehnen, auflegen
+    Zurueckrufen    ruf den ersten zurueck
+    Floskeln        danke, hallo
+    Zeit            Timer, Wecker, Erinnerungen, Uhrzeit
+    Anrufliste      wer hat angerufen
+    Gespraechsfuehrer  alles Uebrige, mit Werkzeugen
+
+Alles andere - Wetter, Nachrichten, Suche, Dateien, Telefonbuch,
+Gedaechtnis - sind Werkzeuge des Fuehrers.
+
+## Die einzelnen Dateien
+
+| Datei | Aufgabe |
+|---|---|
+| `assi.py` | Fenster, Zustaende, Vorfilter. Der Ausgangspunkt. |
+| `assi_dashboard.py` | Das Bild, die Rahmen, der Kern |
+| `assi_bereiche.py` | Die Bereichskacheln und ihre Farben |
+| `assi_ohr.py` | Aufnahme, Einmessung |
+| `assi_oww.py` | Weckwort ueber Klangmuster, ortsfest |
+| `assi_whisper.py` | Spracherkennung, ortsfest, Modell small |
+| `assi_fuehrer.py` | Gespraechsfuehrer, QThread |
+| `assi_denker.py` | Werkzeugschleife fuer alle Anbieter |
+| `assi_haltung.py` | Systemtext samt Gedaechtniskern |
+| `assi_werkzeuge.py` | Anmeldung aller Werkzeuge |
+| `assi_gedaechtnis.py` | Was der Assistent ueber den Benutzer weiss |
+| `assi_werkzeug_gedaechtnis.py` | merken, nachschlagen, vergessen |
+| `assi_werkzeug_suche.py` | Internetsuche ueber Gemini |
+| `assi_werkzeug_datei.py` | Notizen und PDF ablegen |
+| `assi_werkzeuge_telefon.py` | anrufen, zurueckrufen, Telefonbuch |
+| `assi_notruf.py` | Die Ansage fuer die Leitstelle |
+| `assi_stimme.py` | Sprachdateien erzeugen |
+| `assi_ton.py` | Abspielen und Toene |
+| `assi_hand.py` | Kurzbefehle, Programme, Floskeln |
+| `assi_zeit.py` | Uhrzeit, Datum, Erinnerungen, Wecker, Timer |
+| `assi_vorrat.py` | Wetter und Nachrichten laufend frisch |
+| `assi_wetter.py` | Wetterdaten |
+| `assi_heutekachel.py` | Wetterkachel mit Symbol und Werten |
+| `assi_boerse.py` | DAX und Dow als Kurve |
+| `assi_uhr.py` | Uhrzeit und Datum |
+| `assi_anrufe.py` | Anrufe merken, anzeigen, zurueckrufen |
+| `assi_telefon.py` | Verbindung zum SIP-Dienst |
+| `assi_sip.py` | SIP unter Python 3.12, eigener Prozess |
+| `assi_telefonbild.py` | Telefonkacheln und Rueckrufliste |
+| `assi_telefonbuch.py` | Eigenes Telefonbuch |
+| `assi_buchfeld.py` | Kontakte zum Antippen |
+| `assi_buchkachel.py` | Kachel Telefonbuch (nicht mehr sichtbar) |
+| `assi_fritzbox.py` | TR-064: Telefonbuch, Anrufmonitor |
+| `assi_nachrichten.py` | Meldungen holen und zusammenfassen |
+| `assi_einstellungen.py` | Laedt einstellungen.json, .env |
+| `ui_einstellungen.py` | Einstellungsfenster, eigener Prozess |
+| `ui_telefonbuch.py` | Telefonbuchfenster zum Aendern |
+| `assi_einstellungsbild.py` | Die Einstellungsflaeche, zehn Rahmen |
+| `assi_einstellungsfeld.py` | Grundgeruest eines Bereichsfelds |
+| `assi_einstellungsseite.py` | Regie: welche Kachel welches Feld |
+| `assi_feld_*.py` | Die neun gebauten Bereiche |
+| `assi_kalender.py` | Google-Kalender, lesen und eintragen |
+| `assi_kalenderbild.py` | Monatsblatt und Tagesansicht |
+| `assi_werkzeug_kalender.py` | nachsehen, eintragen, absagen |
+| `assi_sperrliste.py` | Sperrliste der Fritzbox ueber TR-064 |
+
+## Die Oberflaeche
+
+Das Bild `hintergrund.png` fuellt das ganze Fenster. Es wird
+gestreckt, nicht eingepasst und nicht beschnitten - so ist bei
+jeder Fenstergroesse alles sichtbar, vom Tablett bis zum grossen
+Bildschirm.
+
+Es zeigt zwoelf Rahmen um einen Prozessor. In jedem Rahmen sitzt
+eine Anzeige, die ihn ganz ausfuellt:
+
+    A1 Wetter       B1 Anrufe      C1 Uhr        D1 Timer
+    A2 Telefon                                   D2 Nachrichten
+    A3 Kontakte                                  D3 Musik
+    A4 Ablage       B4 Downloads   C4 Boerse     D4 Zuhoeren/Stop
+
+Die Einstellungen sitzen als Zahnrad oben rechts, ausserhalb der
+Rahmen.
+
+Die Lage aendert sich nie. Wer sich an Farbflaechen und ihrer Lage
+orientiert, verliert die Orientierung, sobald sich die Anordnung
+umsortiert - ein Umbruch bei schmalem Fenster ist deshalb keine
+Loesung, sondern der Fehler.
+
+Die Kacheln sind durchsichtig, eckig und ohne eigenen Rand: Die
+goldenen Rahmen stehen schon im Bild. Die Bereichsfarbe traegt das
+Wort. Nur beim Fokus kommt eine Umrandung.
+
+Wer eine halbe Sekunde auf einer Kachel haelt, bekommt sie
+vorgelesen, ohne sie auszuloesen. Abschaltbar unter `vorlesen`.
+
+### Der Kern
+
+Auf dem Prozessor in der Bildmitte liegt der Zustand als Farbe und
+Bewegung, unter einem durchscheinenden Schleier, damit er sich vom
+Gold des Bildes abhebt:
+
+    Ruhe        goldener Punkt, langsam atmend
+    Zuhoeren    gruene Ringe wandern nach aussen
+    Denken      violette Segmente kreisen
+    Arbeiten    orange Plasmawelle
+    Sprechen    blaue Balken schlagen aus
+
+### Overlays
+
+Telefon, Kontakte und Timer schweben ueber dem Bild, statt ihm
+Platz zu nehmen. Sie werden im Takt mittig gehalten.
+
+## Telefonieren
+
+Der Rechner ist an der Fritzbox als IP-Telefon Assistenz
+angemeldet, interne Nummer **620. Der Dienst laeuft als eigener
+Prozess unter Python 3.12 und lauscht auf 127.0.0.1:8711.
+
+Befehle als JSON-Zeilen: waehlen, annehmen, ablehnen, auflegen,
+umleiten, dtmf, ton, ansage, status, ende.
+
+Der Befehl `ton` schaltet zwischen Kopfhoerer und Lautsprecher.
+Der Befehl `ansage` merkt eine WAV-Datei vor, die beim Verbinden
+in die Leitung gespielt wird - zusaetzlich zum Mikrofon.
+
+### Notruf
+
+Ganz vorn im Vorfilter. Krankenwagen, Notarzt, Rettungswagen,
+Feuerwehr, Sanitaeter waehlen 112; Polizei waehlt 110; das Wort
+Notruf allein ergibt 112.
+
+Gewaehlt wird nur, wenn zusaetzlich ein Waehlwort im Satz steht -
+wer ueber die Feuerwehr redet, loest keinen Einsatz aus.
+
+Danach fuenf Sekunden Bedenkzeit. Stopp oder die rote Kachel
+halten alles an. Kein Code als Freigabe: Wer unter Druck steht,
+spricht keine vierstellige Zahl fehlerfrei.
+
+Waehrend der Frist entsteht die Ansage aus Name, Adresse und dem
+genannten Anlass. Name und Adresse kommen aus dem Eintrag im
+Gedaechtnis, der mit NOTRUFDATEN beginnt - keine Textsuche, die
+fand beim ersten Versuch den Namen von eines Angehoerigen.
+
+Der Ton geht ueber die Monitorlautsprecher, nicht ueber die
+Kopfhoerer, und nach dem Auflegen zurueck.
+
+### Was die Fritzbox nicht kann
+
+Vermitteln. AVM unterstuetzt das fuer IP-Telefone nicht und
+antwortet auf REFER mit 501. Eine Umleitung per 302 wird ebenso
+ignoriert.
+
+## Das Gedaechtnis ueber den Benutzer
+
+`assi_gedaechtnis.py` mit der Ablage `gedaechtnis.json`. Der
+Assistent legt von selbst ab, was in einem Jahr noch gilt, und
+sagt in einem Halbsatz dazu, was er sich gemerkt hat.
+
+Die Arten `grundlage` und `gesundheit` stehen ueber
+`kerntext()` immer im Systemtext. Alles Uebrige wird ueber das
+Werkzeug `nachschlagen` gesucht.
+
+Sehr aehnliche Saetze ersetzen den alten Eintrag, statt sich zu
+stapeln.
+
+## Zustaende in assi.py
+
+`schlaeft` lauscht, `hoert` nimmt auf, `denkt` arbeitet, `spricht`
+gibt aus. Der Ruhezustand wird in `_lauschen_starten`
+bedingungslos gesetzt: An mehreren Stellen wird `_zustand` direkt
+zugewiesen, und eine Bedingung verhinderte dann gerade die
+Korrektur.
+
+## Beim Aendern beachten
+
+Dateien werden ueber das Deploy-System ausgeliefert, mit `# FILE:`
+in Zeile eins und `# END:` in der letzten. Immer nur eine Datei auf
+einmal, und nach jedem Deploy pruefen, ob sie angekommen ist.
+
+Ein Patch prueft an einer Marke, ob er schon gelaufen ist, und
+zaehlt jede Fundstelle. Anker klein und einzeilig halten -
+mehrzeilige brechen an Leerzeilen, die man in der Anzeige nicht
+sieht.
+
+Aenderungen nie ueber PowerShell-Ersetzungen. Sonderzeichen
+brechen zuverlaessig, teils lautlos.
+
+Ein Widget ohne Eltern ist in Qt ein eigenes Fenster. Taucht ein
+unerklaerliches zweites Fenster auf, zuerst dort nachsehen.
+
+Zu jeder Aenderung an einer Oberflaeche gehoert ein Fensterbau mit
+`QT_QPA_PLATFORM=offscreen`.
+
+Umschriebene Umlaute gehoeren in Kommentare und Erkennungslisten,
+niemals in gesprochene Saetze.
+
+## Die Einstellungen
+
+Sie sind kein zweites Fenster mehr. Das Zahnrad legt eine
+eigene Flaeche ueber das Dashboard: `einstellungen_hintergrund
+.png` mit zehn goldenen Rahmen, ohne Prozessor in der Mitte -
+so ist auf einen Blick erkennbar, dass man woanders ist.
+
+Die zehn Bereiche und ihre Farben:
+
+    Name gruen      Stimme violett   Anbieter blau
+    Telefon gelb    Telefonbuch orange (hohes Feld links)
+    Nachrichten blaugrau (hohes Feld rechts)
+    Gedaechtnis rosa  Musik hellgruen  Kalender lachs
+    Freigaben hellgrau
+
+Ein Klick oeffnet den Bereich als Overlay auf vier Fuenfteln der
+Flaeche. Es traegt `feld_hintergrund.png` - derselbe Raum wie im
+Dashboard, aber ohne Leiterbahnen und ohne feste Felder, damit
+es dem Inhalt nicht in die Quere kommt. Darueber ein Schleier,
+an den Ecken goldene Winkel.
+
+In jedem Bereich dieselbe Form: oben der Name in seiner Farbe,
+darunter eine Goldlinie, in der Mitte der Rollbereich, unten
+links Zurueck in Grau und unten rechts Speichern in Gruen.
+
+Was in allen Bereichen gilt:
+
+* Rueckfragen erscheinen in der Zeile selbst, nie in einem
+  eigenen Fenster. Nein steht links und hat den Fokus.
+* Vor dem Loeschen wird der ganze Eintrag vorgelesen.
+* Kennwoerter und Schluessel werden nie angezeigt, nur ob etwas
+  hinterlegt ist. Ein leeres Feld aendert nichts; zum Loeschen
+  gibt es Entfernen.
+* Wo es nichts zu speichern gibt, wird der Speichern-Knopf
+  ausgeblendet.
+* Knoepfe sind durchsichtig mit feiner Linie in ihrer
+  Handlungsfarbe. Ihre Breite richtet sich nach dem Wort.
+* Der runde Ein-Aus-Schalter ist ein Kontrollkaestchen, kein
+  Radio-Knopf: Radio-Knoepfe im selben Feld schliessen sich in
+  Qt gegenseitig aus.
+
+Welche Kachel offen ist, entscheidet allein die Zuordnung
+`FELDER` in `assi_einstellungsseite.py`. Nur Musik ist noch zu.
+
+## Der Kalender
+
+Zwei Wege, in `assi_kalender.py`:
+
+    iCal-Adresse    nur lesen, keine Anmeldung, jeder Anbieter
+    OAuth           lesen und eintragen, einmalige Zustimmung
+
+Die Adresse steht in `einstellungen.json` unter `kalender`,
+Schluessel `ical`, und wird behandelt wie ein Kennwort. Wer
+angemeldet ist, bekommt den vollen Weg; die Adresse greift
+wieder, sobald die Erlaubnis zurueckgenommen wird.
+
+Der Zugang liegt in `google_zugang.json`, die erteilte Erlaubnis
+in `google_freigabe.json`. Das Cloud-Projekt heisst assistenz
+und gehoert dem Konto mit dem gemeinsamen Kalender.
+
+Die Kachel sitzt auf Platz A2, wo vorher das gesperrte Telefon
+stand. Ein Klick oeffnet das Monatsblatt: sieben Spalten, sechs
+Reihen, in jedem Tag die Zahl und darunter Uhrzeit und Titel der
+ersten zwei Termine. Ein Antippen oeffnet den Tag mit Vorlesen,
+Bearbeiten, Loeschen und Neuer Termin.
+
+Eine leere Uhrzeit bedeutet ganztaegig, nie Mitternacht.
+
+## Die Sperrliste
+
+`assi_sperrliste.py` ueber TR-064, Dienst X_AVM-DE_OnTel. Nur
+die Sperrliste der Box haelt einen Anruf ganz ab - wer im
+Assistenten abweist, laesst Mobilteil und Festnetzapparat
+weiterklingeln.
+
+In der Anrufliste steht neben jedem Anruf ein roter Knopf
+Sperren. Steht die Nummer in einem der Telefonbuecher, wird der
+Name genannt und ein zweiter Druck binnen zehn Sekunden
+verlangt.
+
+## Das Postfach
+
+`assi_mail.py` mit `assi_mailkern.py` und `assi_mailhilfen.py` -
+Kopien aus dem Mailprogramm des Benutzers, umbenannt
+und auf die eigene Ablage `mail_vorrat.db` gestellt. Kopiert
+statt verwiesen: Beim Verpacken als Anwendung kommt nur der
+eigene Ordner mit.
+
+Zugang ueber IMAP, nicht POP3 und nicht OAuth. Adresse, Server
+und Port stehen in `einstellungen.json` unter `post`, das
+Kennwort als `MAIL_KENNWORT` in der `.env`. Der Server wird aus
+der Adresse vorgeschlagen; zehn Anbieter sind hinterlegt.
+
+Der Einstellungsbereich Postfach hat den Platz der Nachrichten
+uebernommen. Die Nachrichtenthemen bleiben in der Datei stehen
+und wirken weiter, sind aber nicht mehr aenderbar.
+
+Versenden kann der Kern, der Assistent nicht. Eine abgeschickte
+Nachricht holt niemand zurueck.
+
+## Der Kern als Knopf
+
+Ein Klick auf den Kern in der Fenstermitte legt den Assistenten
+sofort schlafen: Nachlauf aus, Sprachausgabe ab, Mikrofon zu.
+Waehrend der Notruffrist wirkt er nicht.
+
+Der Zustand `offen` - Mikrofon auf nach einer Antwort - traegt
+dasselbe Gruen wie `hoert`. Ohne diesen Eintrag fiel der Kern
+auf Gold zurueck und zeigte Ruhe, waehrend er zuhoerte.
+
+## Was noch fehlt
+
+Das Einstellungsfenster im Stil des Dashboards - acht Bereiche:
+Name, Stimme und Vorlesen, Anbieter und Schluessel, Telefon und
+Fritzbox, Telefonbuch, Nachrichten, Gedaechtnis, Freigaben.
+
+Musik und Radio. Ein Zahlenfeld zum Waehlen und DTMF. Der Scanner
+mit Texterkennung. Die Webkamera. Ein Satellit auf dem Handy.
+
+Die Notrufansage ist gebaut, aber nur trocken geprueft.
+
+E-Mail. Unter `start\gmail` liegt bereits ein vollstaendiges
+Mailprogramm: IMAP zum Lesen, SMTP zum Versenden, SQLite als
+Zwischenspeicher. Kein OAuth, damit keine Verifizierung durch
+Google. Die Timer-Kachel wird dann zur E-Mail-Kachel - aber erst
+mit der Funktion dahinter.
+
+Fuer eine Weitergabe an andere: Telefonie muss ganz abschaltbar
+sein, es braucht einen gesprochenen Einrichtungsdurchlauf beim
+ersten Start, ein Installationspaket und ein abgesichertes
+Notrufverfahren. Die festen Pfade und Geraetenamen sind seit dem
+13. August heraus.

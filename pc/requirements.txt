@@ -1,0 +1,41 @@
+# Assistenz - Pakete fuer die virtuelle Umgebung .venv (Python 3.12)
+#
+# Anlegen:  python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+# Wenn pip bei grossen Paketen abbricht, einzeln installieren.
+#
+# openwakeword verlangt tflite-runtime, das es fuer Python 3.12 nicht gibt.
+# Die Assistenz nutzt nur das ONNX-Verfahren. Darum:
+#   .venv/bin/pip install --no-deps openwakeword
+# und hier stehen seine uebrigen Pakete (scipy, scikit-learn, onnxruntime).
+#
+# NICHT enthalten: pjsua2 (SIP-Telefon). Das braucht einen eigenen Bau.
+# Nur Windows: pywin32 (win32com, pythoncom), wird unter Linux nicht gebraucht.
+
+PySide6==6.12.0
+numpy==2.5.4
+sounddevice==0.5.6
+SpeechRecognition==3.17.0
+edge-tts==7.3.1
+requests==2.34.2
+psutil==7.2.2
+python-dotenv==1.2.4
+reportlab==5.0.1
+icalendar==7.3.0
+recurring-ical-events==3.8.2
+google-api-python-client==2.201.0
+google-auth==2.62.0
+google-auth-oauthlib==1.5.0
+onnxruntime==1.31.0
+faster-whisper==1.2.1
+ctranslate2==4.8.3
+av==19.0.1
+tokenizers==0.23.3
+huggingface_hub==2.2.0
+PyYAML==6.0.3
+tqdm==4.70.1
+scipy==1.18.1
+scikit-learn==1.9.1
+joblib
+threadpoolctl
+narwhals
+openwakeword==0.6.0
