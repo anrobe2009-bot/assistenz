@@ -59,6 +59,10 @@ def _radio(**kw):
 
 
 class Befehle(unittest.TestCase):
+    def setUp(self):
+        import testhilfe
+        testhilfe.isoliere(self)
+
 
     def test_spiel_sender(self):
         for satz, sender in (

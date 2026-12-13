@@ -53,6 +53,7 @@ die der Systemtext im Gespraech verbietet.
 """
 
 import json
+import re
 import urllib.request
 
 from PySide6.QtCore import QThread, Signal
@@ -129,13 +130,75 @@ FACHBEREICH_MUSTER = {
 }
 
 
+# Saetze ueber Antworten und Abschicken, auch ohne das Wort Mail.
+# Mit Wortgrenze, damit Anrufbeantworter und Radiosender nicht
+# treffen.
+MAIL_SATZMUSTER = (
+    r"\bantwort",                       # Antworte ihm, Antwort schicken
+    r"\bbeantworte",
+    r"\bschreib(?:e|st)?\s+(?:ihm|ihr|ihnen|zur(?:ü|ue)ck)\b",
+    r"\bschick(?:e)?\s+(?:\w+\s+)?ab\b",
+    r"\babschick",
+    r"\bsende(?:\s+(?:\w+\s+)?ab|\s+(?:das|sie|es|ihm|ihr))\b",
+)
+
+
+# "Nachricht/Nachrichten/Mail/Post von <Person>" meint die Post, nicht
+# die Tagesnachrichten. Nach "von" darf kein Artikel, Zeitwort oder
+# Ort stehen: Nachrichten von heute, von der Welt, von Koeln bleiben
+# News. Am 11.12. wurde "Lies mir die letzte Nachricht von Anna vor"
+# als Nachrichtensuche zum Thema Anna geroutet.
+_NACHRICHT_VON_PERSON = re.compile(
+    r"\b(?:nachricht(?:en)?|mails?|e-?mails?|post)\s+von\s+"
+    r"(?!(?:heute|gestern|morgen|vorgestern|uebermorgen|übermorgen|"
+    r"der|dem|den|des|die|das|einem|einer|diesem|dieser|dieses|"
+    r"hier|dort|da|k(?:ö|oe)ln|deutschland|welt|amerika|ukraine|usa|"
+    r"europa|russland|china|israel|berlin|nrw)\b)"
+    r"[a-zäöüß]{2,}", re.I)
+
+
+# "Hat Anna mir eine Nachricht geschickt": Die Einzahl mit einem
+# Verb des Schickens meint eine Nachricht an der Benutzer, nicht News.
+_NACHRICHT_GESCHICKT = re.compile(
+    r"\bnachricht\s+(?:\w+\s+)?"
+    r"(?:geschickt|gesendet|geschrieben|gemailt|hinterlassen)\b", re.I)
+
+
+def ist_nachricht_von_person(satz):
+    """Wahr bei Saetzen wie letzte Nachricht von Anna."""
+    return bool(_NACHRICHT_VON_PERSON.search(satz or "")
+                or _NACHRICHT_GESCHICKT.search(satz or ""))
+
+
+def _entwurf_wartet():
+    """Liegt ein vorgelesener Entwurf, der auf Ja oder Nein wartet?
+
+    Nur wenn das Postwerkzeug schon geladen ist - hier wird nichts
+    nachgeladen, die Erkennung bleibt schnell."""
+    try:
+        import sys
+        modul = sys.modules.get("assi_werkzeug_post")
+        return bool(modul and modul.entwurf_offen())
+    except Exception:
+        return False
+
+
 def fachbereich_erkennen(satz):
     """Der Fachbereich einer Anfrage - mail, termine, dateien,
     telefon oder allgemein. Rein ueber Muster, ohne Modell."""
     klein = (satz or "").lower()
+    if ist_nachricht_von_person(klein):
+        return "mail"
     for bereich, woerter in FACHBEREICH_MUSTER.items():
         if any(wort in klein for wort in woerter):
             return bereich
+    if any(re.search(muster, klein) for muster in MAIL_SATZMUSTER):
+        return "mail"
+    # Die Antwort auf "Soll ich abschicken?" - ja, nein, aendere
+    # den Text - hat kein Mail-Wort und muss trotzdem bei den
+    # Postwerkzeugen bleiben. Die allgemeinen kommen ohnehin mit.
+    if _entwurf_wartet():
+        return "mail"
     return "allgemein"
 
 

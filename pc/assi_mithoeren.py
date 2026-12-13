@@ -52,21 +52,21 @@ class Fenster(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent, Qt.Window)
-        self.setWindowTitle("Mithoeren - was Lisa versteht")
+        self.setWindowTitle("Mithören - was Lisa versteht")
         self.resize(720, 480)
-        self.setAccessibleName("Mithoeren")
+        self.setAccessibleName("Mithören")
 
         haupt = QVBoxLayout(self)
 
         kopf = QLabel(
-            "Jede Zeile ist ein Haeppchen, das die Erkennung geliefert "
-            "hat. Mit den Pfeiltasten durchgehen. F drei schliesst "
+            "Jede Zeile ist ein Häppchen, das die Erkennung geliefert "
+            "hat. Mit den Pfeiltasten durchgehen. F drei schließt "
             "dieses Fenster wieder.")
         kopf.setWordWrap(True)
         haupt.addWidget(kopf)
 
         self.liste = QListWidget()
-        self.liste.setAccessibleName("Gehoerte Haeppchen")
+        self.liste.setAccessibleName("Gehörte Häppchen")
         self.liste.setAccessibleDescription(
             "Was die Spracherkennung verstanden hat und wie Lisa es "
             "bewertet hat.")

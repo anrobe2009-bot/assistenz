@@ -541,7 +541,7 @@ class FeldTelefonbuch(FELD.Feld):
 
     def sichern(self):
         return ("Im Telefonbuch gibt es nichts zu speichern. "
-                "Aenderungen wirken sofort.")
+                "Änderungen wirken sofort.")
 
     # ------------------------------------------------ Groesse
 

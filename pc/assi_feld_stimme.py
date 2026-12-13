@@ -89,7 +89,7 @@ class FeldStimme(FELD.Feld):
             ["%s - %s" % (beschreibung, name)
              for name, beschreibung in STIMMEN])
         self.zeile("Stimme", self.feld_stimme,
-                   "Gilt nach dem naechsten Neustart.")
+                   "Gilt nach dem nächsten Neustart.")
 
         self.feld_tempo = self.auswahl(
             [wort for _, wort in TEMPI])
@@ -274,7 +274,7 @@ class FeldStimme(FELD.Feld):
                 if kennung == neu:
                     beschreibung = wort.split(",")[0]
                     break
-            teile.append("%s spricht nach dem naechsten Neustart."
+            teile.append("%s spricht nach dem nächsten Neustart."
                          % beschreibung)
         teile.append("Vorlesen beim Halten ist %s."
                      % ("an" if self.feld_vorlesen.isChecked()
@@ -289,7 +289,7 @@ class FeldStimme(FELD.Feld):
 
         if whisper_neu != whisper_alt:
             teile.append("Das Erkennungsmodell gilt nach dem "
-                         "naechsten Neustart.")
+                         "nächsten Neustart.")
         teile.append(self._quelle_sichern())
         return " ".join(t for t in teile if t)
 

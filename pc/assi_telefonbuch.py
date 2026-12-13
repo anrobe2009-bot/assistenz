@@ -40,10 +40,13 @@ Ausnahme: Handy, Festnetz, Arbeit.
 """
 
 import datetime
+import hashlib
 import json
 import os
 import re
 import shutil
+import time
+import uuid
 
 from assi_einstellungen import basis
 
@@ -330,8 +333,62 @@ def name_zu_nummer(nummer):
 
 # -------------------------------------------------- Schreiben
 
+def _signatur(eintrag):
+    """Kurzer Fingerabdruck von Name, Notiz und Nummern. Aendert er
+    sich, wurde der Eintrag veraendert."""
+    nummern = sorted(
+        (str(n.get("art") or ""), vergleichsform(n.get("nummer")))
+        for n in (eintrag.get("nummern") or []) if isinstance(n, dict))
+    roh = json.dumps([str(eintrag.get("name") or ""),
+                      str(eintrag.get("notiz") or ""), nummern],
+                     ensure_ascii=False)
+    return hashlib.sha1(roh.encode("utf-8")).hexdigest()[:16]
+
+
+def _stand_ms(text):
+    try:
+        return int(datetime.datetime.fromisoformat(str(text)).timestamp()
+                   * 1000)
+    except (TypeError, ValueError, OverflowError, OSError):
+        return 0
+
+
+def _stempeln(daten, alt):
+    """Gibt jedem Eintrag eine Kennung (id) und den Zeitpunkt seiner
+    letzten Aenderung (geaendert, Millisekunden seit 1970, UTC). Das
+    braucht der Abgleich mit dem Handy (docs/KOPPLUNG_PROTOKOLL.md).
+
+    Ein Eintrag, dessen Fingerabdruck (sig) noch stimmt, behaelt seinen
+    Zeitpunkt. Ein Eintrag aus der Zeit vor dem Abgleich (ohne sig) und
+    unveraendert gegenueber der Datei bekommt den frueheren Stand der
+    Datei, alles andere bekommt jetzt."""
+    alte_sig = {_signatur(e) for e in (alt.get("eintraege") or [])
+                if isinstance(e, dict)}
+    alter_stand = _stand_ms(alt.get("stand"))
+    if not alter_stand:
+        try:
+            alter_stand = int(os.path.getmtime(DATEI) * 1000)
+        except OSError:
+            alter_stand = 0
+    jetzt = int(time.time() * 1000)
+    for eintrag in daten.get("eintraege") or []:
+        if not isinstance(eintrag, dict):
+            continue
+        if not eintrag.get("id"):
+            eintrag["id"] = uuid.uuid4().hex
+        sig = _signatur(eintrag)
+        if eintrag.get("sig") == sig and "geaendert" in eintrag:
+            continue
+        if ("sig" not in eintrag and sig in alte_sig and alter_stand):
+            eintrag["geaendert"] = alter_stand
+        else:
+            eintrag["geaendert"] = jetzt
+        eintrag["sig"] = sig
+
+
 def speichern(daten):
     """Schreibt das Telefonbuch, mit Sicherung."""
+    _stempeln(daten, laden())
     daten["stand"] = _jetzt()
     if os.path.isfile(DATEI):
         try:

@@ -243,6 +243,10 @@ class FeldTest(unittest.TestCase):
 
 
 class FadenTest(unittest.TestCase):
+    def setUp(self):
+        import testhilfe
+        testhilfe.treffersperre_zuruecksetzen(self)
+
     def test_schwelle_wirkt_live_ohne_neustart(self):
         import assi_oww as OWW
         original = E.weckwort_schwelle

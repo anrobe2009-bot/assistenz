@@ -206,7 +206,7 @@ class EinstellungenSichtbarkeitTest(unittest.TestCase):
         d.stimme.sprich = lambda text: gesagt.append(text)
         d._einstellungen_oeffnen()
         self.assertEqual(gesagt, ["Die Einstellungen sind offen. "
-                                 "Zurueck geht oben rechts."])
+                                 "Zurück geht oben rechts."])
 
     def test_keine_doppelansage_innerhalb_zehn_sekunden(self):
         jetzt = [1000.0]

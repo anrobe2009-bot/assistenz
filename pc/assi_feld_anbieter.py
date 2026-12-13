@@ -467,7 +467,7 @@ class FeldAnbieter(FELD.Feld):
             _ok, satz = OPENROUTER.verbindung_pruefen(key)
         except Exception as fehler:
             LOG.warning("Verbindungspruefung: %s", type(fehler).__name__)
-            satz = "Die Pruefung ist gescheitert."
+            satz = "Die Prüfung ist gescheitert."
         self.sagen.emit(satz)
 
     def _pruefen(self):
@@ -483,7 +483,7 @@ class FeldAnbieter(FELD.Feld):
         if fehlt:
             teile.append("Es fehlt: %s." % ", ".join(fehlt))
         if not teile:
-            teile.append("Es ist kein Schluessel hinterlegt.")
+            teile.append("Es ist kein Schlüssel hinterlegt.")
         self.sagen.emit(" ".join(teile))
 
     # ------------------------------------------------ Sichern
@@ -515,20 +515,20 @@ class FeldAnbieter(FELD.Feld):
                 EINSTELLUNGEN.speichere_env(neue)
             except Exception as fehler:
                 return ("Anbieter gespeichert, aber die "
-                        "Schluessel nicht: %s" % fehler)
+                        "Schlüssel nicht: %s" % fehler)
 
         self.laden()
 
         teile = ["Anbieter gespeichert."]
         if fuehrer == ausweich:
-            teile.append("Achtung: Fuehrer und Ausweich sind "
-                         "derselbe Anbieter. Faellt er aus, "
+            teile.append("Achtung: Führer und Ausweich sind "
+                         "derselbe Anbieter. Fällt er aus, "
                          "gibt es keinen Ersatz.")
         else:
-            teile.append("%s fuehrt, %s springt ein."
+            teile.append("%s führt, %s springt ein."
                          % (fuehrer, ausweich))
         if neue:
-            teile.append("%d Schluessel neu eingetragen. Sie "
-                         "gelten nach dem naechsten Neustart."
+            teile.append("%d Schlüssel neu eingetragen. Sie "
+                         "gelten nach dem nächsten Neustart."
                          % len(neue))
         return " ".join(teile)

@@ -360,6 +360,8 @@ class FeldAudio(FELD.Feld):
             self.status_mikrofon.setText(meldung or "")
             self.status_mikrofon.setVisible(bool(meldung))
             self.status_mikrofon.setAccessibleName(meldung or "")
+            if meldung:
+                self.status.meldung(meldung)
 
         ausgabe_alt = str(audio.get("ausgabegeraet") or "").strip()
         self._ausgabe_alt = ausgabe_alt
@@ -394,7 +396,7 @@ class FeldAudio(FELD.Feld):
             try:
                 EINSTELLUNGEN.speichere_env({"MIKROFON": mikrofon_neu})
             except Exception as fehler:
-                return ("Das Mikrofon liess sich nicht speichern: %s"
+                return ("Das Mikrofon ließ sich nicht speichern: %s"
                         % fehler)
 
         ausgabe = self.feld_ausgabe.currentText().strip()
@@ -431,5 +433,8 @@ class FeldAudio(FELD.Feld):
         """Vom Assistenten gerufen, sobald der Mikrofontest fertig
         ist - dieselbe Auswertung, die gerade gesprochen wurde,
         steht hier auch als Text."""
+        if text:
+            # Das Ergebnis steht auch im fokussierbaren Statusfeld.
+            self.status.meldung(text)
         if self._mit_mikrofon:
             self.ergebnis_test.setText(text or "")

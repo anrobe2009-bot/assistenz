@@ -44,23 +44,33 @@ def friendly_error(err):
     s = str(err)
     low = s.lower()
     if "too many arguments" in low:
-        return ("Anmeldung abgelehnt: die Gmail-Adresse enthält ein Leerzeichen "
-                "oder ein ungültiges Zeichen. Bitte unter Einstellungen prüfen.")
+        return "Anmeldung abgelehnt. Bitte die Kontoeinstellungen prüfen."
     if "application-specific password" in low:
-        return "Google verlangt für dieses Konto ein App-Passwort."
+        return "Der Server verlangt für dieses Konto ein App-Passwort."
     if "invalid credentials" in low or "authenticationfailed" in low \
             or "authentication failed" in low:
-        return ("Anmeldung fehlgeschlagen: Adresse oder App-Passwort stimmt nicht. "
-                "Das normale Kontopasswort funktioniert bei Google nicht.")
+        return "Die Anmeldung wurde abgelehnt."
     if "imap access" in low or "imap is disabled" in low:
-        return "IMAP ist für dieses Konto in den Gmail-Einstellungen abgeschaltet."
+        return "IMAP ist für dieses Konto abgeschaltet."
     if "lookup failed" in low or "getaddrinfo" in low or "11001" in low:
-        return "Keine Netzwerkverbindung zu Google."
+        return "Die Abfrage beim Postfach ist fehlgeschlagen."
     if "timed out" in low or "timeout" in low:
-        return "Zeitüberschreitung: Google antwortet nicht."
+        return "Zeitüberschreitung beim Postfachabruf."
     if "too many simultaneous" in low:
         return "Zu viele gleichzeitige Verbindungen. Bitte kurz warten."
     return s
+
+
+def error_message(err, password):
+    """Fehlermeldung ohne Kennwort, auch in IMAP- und repr-Schreibweise."""
+    meldung = str(err)
+    if password:
+        imap = password.replace('\\', '\\\\').replace('"', '\\"')
+        varianten = {password, imap}
+        varianten.update(repr(wert)[1:-1] for wert in tuple(varianten))
+        for wert in sorted(varianten, key=len, reverse=True):
+            meldung = meldung.replace(wert, "<Kennwort>")
+    return meldung
 
 
 # ===========================================================================
@@ -156,15 +166,30 @@ class MailStore:
                                 [(acct, u) for u in uids])
             self.db.commit()
 
-    def list_messages(self, acct, filter_text="", only_unread=False, limit=500):
+    def list_messages(self, acct, filter_text="", only_unread=False, limit=500,
+                      sender_only=False, exclude_addrs=()):
         sql = "SELECT * FROM messages WHERE acct=?"
         args = [acct]
         if only_unread:
             sql += " AND unread=1"
-        if filter_text:
+        if filter_text and sender_only:
+            # Nur Absendername oder -adresse, nicht der Betreff. Die
+            # Zeichen % und _ gelten hier woertlich.
+            roh = (filter_text.replace("\\", "\\\\")
+                   .replace("%", "\\%").replace("_", "\\_"))
+            sql += (" AND (sender LIKE ? ESCAPE '\\'"
+                    " OR sender_addr LIKE ? ESCAPE '\\')")
+            like = f"%{roh}%"
+            args += [like, like]
+        elif filter_text:
             sql += " AND (subject LIKE ? OR sender LIKE ? OR sender_addr LIKE ?)"
             like = f"%{filter_text}%"
             args += [like, like, like]
+        exclude = [a.strip().lower() for a in (exclude_addrs or ()) if a]
+        if exclude:
+            sql += (" AND LOWER(COALESCE(sender_addr,'')) NOT IN (%s)"
+                    % ",".join("?" * len(exclude)))
+            args += exclude
         sql += " ORDER BY ts DESC LIMIT ?"
         args.append(limit)
         with self.lock:
@@ -179,18 +204,19 @@ class MailStore:
         return r["c"] if r else 0
 
     # -- Texte --
-    def get_body(self, acct, uid):
+    def get_body(self, acct, uid, *, mit_zeit=False):
         with self.lock:
             r = self.db.execute(
-                "SELECT body, atts, html FROM bodies WHERE acct=? AND uid=?",
+                "SELECT body, atts, html, fetched FROM bodies WHERE acct=? AND uid=?",
                 (acct, uid)).fetchone()
         if not r:
-            return None
+            return (None, None) if mit_zeit else None
         try:
             atts = json.loads(r["atts"] or "[]")
         except Exception:
             atts = []
-        return r["body"] or "", atts, (r["html"] or "")
+        inhalt = r["body"] or "", atts, r["html"] or ""
+        return (inhalt, r["fetched"]) if mit_zeit else inhalt
 
     def put_body(self, acct, uid, body, atts, html=""):
         with self.lock:
@@ -228,7 +254,7 @@ class Account:
 
     SLOTS = ("ui", "list", "bg")
 
-    def __init__(self, name, user, password):
+    def __init__(self, name, user, password, host=IMAP_HOST, port=IMAP_PORT):
         # imaplib setzt NUR das Passwort in Anführungszeichen, den Benutzer
         # nicht. Ein Leerzeichen in der Adresse erzeugt sonst
         # "LOGIN command error: BAD Too many arguments provided".
@@ -236,6 +262,8 @@ class Account:
         # Leerzeichen gehören nicht dazu.
         self.user = re.sub(r"\s+", "", user or "")
         self.password = re.sub(r"\s+", "", password or "")
+        self.host = host
+        self.port = port
         self.name = name or self.user
         self.key = self.user.lower()
         self.conns = {s: None for s in self.SLOTS}
@@ -247,9 +275,18 @@ class Account:
 
     # -- Verbindung --
     def _login(self, slot):
-        c = imaplib.IMAP4_SSL(IMAP_HOST, IMAP_PORT, timeout=45)
-        c.login(self.user, self.password)
-        c.select("INBOX")
+        c = imaplib.IMAP4_SSL(self.host, self.port, timeout=45)
+        try:
+            c.login(self.user, self.password)
+            status, meldung = c.select("INBOX")
+            if status != "OK":
+                raise imaplib.IMAP4.error(meldung[0] if meldung else status)
+        except Exception:
+            try:
+                c.shutdown()
+            except Exception:
+                pass
+            raise
         self.conns[slot] = c
         self.online = True
 
@@ -271,10 +308,12 @@ class Account:
                     return fn(self.conns[slot])
                 except Exception as e:
                     last = e
-                    log.error(f"[{self.user}/{slot}] Versuch {attempt}: {e}")
+                    log.error("Postfach %s, Server %s, Port %s, %s Versuch %s: %s: %r",
+                              self.name, self.host, self.port, slot, attempt,
+                              type(e).__name__, error_message(e, self.password))
                     self._drop(slot)
             self.online = False
-            raise RuntimeError(friendly_error(last))
+            raise last
 
     def close(self):
         for s in self.SLOTS:
@@ -301,6 +340,8 @@ class Account:
     def _server_uids(self):
         def op(c):
             typ, data = c.uid("search", None, "ALL")
+            if typ != "OK":
+                raise imaplib.IMAP4.error(data[0] if data else typ)
             return [int(x) for x in (data[0].split() if data and data[0] else [])]
 
         return self._call(op, "list")
@@ -313,6 +354,8 @@ class Account:
             def op(c, s=uid_set):
                 typ, raw = c.uid("fetch", s,
                                  "(UID FLAGS RFC822.SIZE RFC822.HEADER)")
+                if typ != "OK":
+                    raise imaplib.IMAP4.error(raw[0] if raw else typ)
                 return raw
 
             raw = self._call(op, "list")
@@ -351,6 +394,8 @@ class Account:
 
             def op(c, s=uid_set):
                 typ, raw = c.uid("fetch", s, "(FLAGS)")
+                if typ != "OK":
+                    raise imaplib.IMAP4.error(raw[0] if raw else typ)
                 return raw
 
             raw = self._call(op, "list")
@@ -371,16 +416,19 @@ class Account:
         known = store.known_uids(self.key)
 
         gone = known - set(server)
+        new = sorted(keep - known)
+        present = sorted(keep & (known | set(new)))
+        # Erst alle Serverabfragen abschließen, damit ein Abruffehler
+        # den gespeicherten Stand nicht teilweise überschreibt.
+        headers = self._fetch_headers(new) if new else []
+        flags = self._fetch_flags(present) if present else {}
+
         if gone:
             store.delete_uids(self.key, gone)
-
-        new = sorted(keep - known)
-        if new:
-            store.upsert_messages(self.key, self._fetch_headers(new))
-
-        present = sorted(keep & (known | set(new)))
-        if present:
-            store.update_flags(self.key, self._fetch_flags(present))
+        if headers:
+            store.upsert_messages(self.key, headers)
+        if flags:
+            store.update_flags(self.key, flags)
 
         self.unread = store.count_unread(self.key)
         return len(new)
@@ -468,7 +516,12 @@ class Account:
         return self._call(fn, slot)
 
     # -- Senden --
-    def send(self, to, subject, body, cc="", bcc="", files=None):
+    def send(self, to, subject, body, cc="", bcc="", files=None,
+             smtp_host=None, smtp_port=None):
+        # Ohne Angabe gilt wie bisher Gmail (Gmail Studio). Der
+        # Assistent gibt den Server des Kontos immer ausdruecklich mit.
+        host = smtp_host or SMTP_HOST
+        port = int(smtp_port or SMTP_PORT)
         msg = MIMEMultipart()
         msg["From"] = self.user
         msg["To"] = to
@@ -492,7 +545,15 @@ class Account:
                 raise
         rcpt = [x.strip() for x in
                 (to + "," + cc + "," + bcc).split(",") if x.strip()]
-        with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=45) as s:
+        if port == 465:
+            verbindung = smtplib.SMTP_SSL(host, port, timeout=45)
+        else:
+            # Port 587: erst unverschluesselt verbinden, dann
+            # verschluesseln, bevor das Kennwort geht.
+            verbindung = smtplib.SMTP(host, port, timeout=45)
+        with verbindung as s:
+            if port != 465:
+                s.starttls()
             s.login(self.user, self.password)
             s.sendmail(self.user, rcpt, msg.as_string())
         return True

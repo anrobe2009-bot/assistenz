@@ -177,7 +177,7 @@ class FeldAnlernen(FELD.Feld):
         kette += [z["knopf"] for z in self._zeilen
                   if isinstance(z["knopf"], FELD.Knopf)]
         kette += [self.knopf_alles, self.schalter_gelernt,
-                  self.knopf_zurueck, self.knopf_speichern]
+                  self.knopf_zurueck, self.knopf_speichern, self.status]
         from PySide6.QtWidgets import QWidget as W
         for a, b in zip(kette, kette[1:]):
             W.setTabOrder(a, b)

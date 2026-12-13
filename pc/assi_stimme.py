@@ -63,7 +63,7 @@ _UMLAUT_WOERTER = {
     "ueber": "über",
     "fuer": "für",
     "gruen": "grün",
-    "strasse": "straße",
+    "strasse": "Straße",
 }
 _UMLAUT_MUSTER = re.compile(
     r"(?<!\w)(?:" +
@@ -271,13 +271,14 @@ def _espeak(text, sprecher=None):
     except Exception:
         pass
     try:
+        # UTF-8 auf beiden Seiten der Prozessgrenze festlegen.
         prozess = subprocess.Popen(
-            [programm, "-v", "de", "-a", str(pegel), "-s", "160",
-             "--", text],
+            [programm, "-v", "de", "-b", "1", "-a", str(pegel),
+             "-s", "160", "--", text.encode("utf-8")],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL, env=_wiedergabe_umgebung())
     except OSError as e:
-        log("espeak-ng startet nicht: %s" % e, "error")
+        log("espeak-ng startet nicht: %s" % type(e).__name__, "error")
         return False
     while prozess.poll() is None:
         if sprecher is not None and (sprecher._stopp
@@ -322,7 +323,7 @@ def _sapi(text, sprecher=None):
             time.sleep(0.05)
         return True
     except Exception as e:
-        log("SAPI: %s" % e, "error")
+        log("SAPI: %s" % type(e).__name__, "error")
         return False
 
 
@@ -432,7 +433,7 @@ def _erzeugen_edge(text, stimme, pfad):
         _wegwerfen(vorlaeufig)
         return False
     except Exception as e:
-        log("edge-tts: %s" % e, "error")
+        log("edge-tts: %s" % type(e).__name__, "error")
         _wegwerfen(vorlaeufig)
         return False
 
@@ -542,9 +543,10 @@ class _Sprecher(QThread):
     # noch nicht abgespielt sein.
     VORSPRUNG_MAX = 3
 
-    def __init__(self, text, stimme, parent=None):
+    def __init__(self, text, stimme, parent=None, *, vertraulich=False):
         super().__init__(parent)
         self.text = text
+        self.vertraulich = vertraulich
         self.stimme = stimme
         self._stopp = False
 
@@ -595,18 +597,19 @@ class _Sprecher(QThread):
                 if drosseln and len(unbestaetigt) >= self.VORSPRUNG_MAX:
                     if not self._warte_auf_platz(unbestaetigt):
                         return
+                logtext = "[vertraulich]" if self.vertraulich else stueck[:40]
                 pfad = _dateiname(stueck, self.stimme, lautstaerke)
                 erzeugt = os.path.exists(pfad)
                 if erzeugt:
                     log("ZEIT  0.00 s : aus Zwischenspeicher: %s"
-                        % stueck[:40])
+                        % logtext)
                 else:
                     if not _online_gesperrt():
                         vor = time.time()
                         erzeugt = _erzeugen(stueck, self.stimme, pfad)
                         if erzeugt:
                             log("ZEIT %5.2f s : edge-tts erzeugt: %s"
-                                % (time.time() - vor, stueck[:40]))
+                                % (time.time() - vor, logtext))
                         elif not (self._stopp or DIENST.abgebrochen()):
                             # PATCH-MARKE: timeout-nur-synthese-14-oktober
                             # Ein einzelner Fehlschlag sperrt noch
@@ -616,13 +619,13 @@ class _Sprecher(QThread):
                             # er eben braucht. Erst wenn der auch
                             # scheitert, gilt die Stoerung als echt.
                             log("edge-tts fehlgeschlagen, ein neuer "
-                                "Versuch: %s" % stueck[:40], "warning")
+                                "Versuch: %s" % logtext, "warning")
                             vor = time.time()
                             erzeugt = _erzeugen(stueck, self.stimme, pfad)
                             if erzeugt:
                                 log("ZEIT %5.2f s : edge-tts erzeugt "
                                     "(zweiter Versuch): %s"
-                                    % (time.time() - vor, stueck[:40]))
+                                    % (time.time() - vor, logtext))
                             else:
                                 _online_sperren()
                     if not erzeugt:
@@ -708,7 +711,7 @@ class Stimme(QObject):
         with self._sperre:
             return self._gerade
 
-    def sprich(self, text, *, pause_bestaetigen=False):
+    def sprich(self, text, *, pause_bestaetigen=False, vertraulich=False):
         if self.pausiert and not pause_bestaetigen:
             return
         text = fuer_aussprache((text or "").strip())
@@ -729,7 +732,7 @@ class Stimme(QObject):
             self._abgebrochen = False
             self._gemeldet = False
         DIENST.weiter()
-        sprecher = _Sprecher(text, self.stimme, self)
+        sprecher = _Sprecher(text, self.stimme, self, vertraulich=vertraulich)
         sprecher.fertig.connect(self._abgeschlossen)
         with self._sperre:
             self._aktive.append(sprecher)

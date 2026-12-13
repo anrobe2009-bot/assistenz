@@ -300,7 +300,7 @@ class FeldMikrofon(FELD.Feld):
         Systemstandard, dann Zurueck und Speichern."""
         kette = [z["knopf"] for z in self._zeilen if "knopf" in z]
         kette += [self.knopf_finden, self.knopf_standard,
-                  self.knopf_zurueck, self.knopf_speichern]
+                  self.knopf_zurueck, self.knopf_speichern, self.status]
         for a, b in zip(kette, kette[1:]):
             QWidget.setTabOrder(a, b)
 

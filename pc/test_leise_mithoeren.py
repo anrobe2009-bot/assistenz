@@ -214,9 +214,12 @@ class SchwellenTest(unittest.TestCase):
         original = EINST.weckwort_schwelle
         try:
             EINST.weckwort_schwelle = lambda daten=None: 0.7
-            self.assertEqual(OWW.schwellen(), (0.7, 0.55))
+            # Abzug seit 10.12.2026: 0.05 (siehe test_weckwort_regler).
+            self.assertEqual(OWW.schwellen(), (0.7, 0.65))
             EINST.weckwort_schwelle = lambda daten=None: 0.3
-            self.assertEqual(OWW.schwellen(), (0.3, 0.2),
+            self.assertEqual(OWW.schwellen(), (0.3, 0.25))
+            EINST.weckwort_schwelle = lambda daten=None: 0.22
+            self.assertEqual(OWW.schwellen(), (0.22, 0.2),
                              "waehrend des Sprechens nie unter 0.20")
             EINST.weckwort_schwelle = lambda daten=None: 0.2
             self.assertEqual(OWW.schwellen(), (0.2, 0.2))

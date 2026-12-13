@@ -56,6 +56,9 @@ from assi_vorrat import VORRAT
 # PATCH-MARKE erinnerungen-anbinden
 import assi_zeit as ZEIT
 import assi_tray as TRAY
+import assi_ansage as ANSAGE
+import assi_hilfe as HILFE
+import assi_tastenregel as TASTENREGEL
 import assi_version as VERSION
 import assi_randanzeige as RANDANZEIGE
 import assi_grossanzeige as GROSSANZEIGE
@@ -121,7 +124,7 @@ FARBEN = {
 WORTE = {
     "schlaeft": "Bereit",
     "offen": "Noch offen",
-    "hoert": "Hoert zu",
+    "hoert": "Hört zu",
     "denkt": "Arbeitet",
     "netz": "Sieht im Netz nach",
     "spricht": "Antwortet",
@@ -138,19 +141,19 @@ TAETIGKEITEN = {
     "nachrichten": "Holt Nachrichten",
     "artikel": "Holt den Artikel",
     "jetzt": "Sieht auf die Uhr",
-    "anrufen": "Waehlt",
+    "anrufen": "Wählt",
     "annehmen": "Nimmt an",
     "auflegen": "Legt auf",
     "anrufliste": "Sieht die Anrufe durch",
     "telefonbuch_suchen": "Sieht ins Telefonbuch",
-    "telefonbuch_eintragen": "Traegt ein",
-    "telefonbuch_loeschen": "Loescht",
+    "telefonbuch_eintragen": "Trägt ein",
+    "telefonbuch_loeschen": "Löscht",
     "notiz_ablegen": "Legt die Notiz ab",
     "pdf_ablegen": "Macht das PDF",
     "ablage": "Sieht in die Ablage",
-    "webseite_oeffnen": "Oeffnet die Seite",
-    "datei_herunterladen": "Laedt herunter",
-    "seite_schliessen": "Schliesst die Seite",
+    "webseite_oeffnen": "Öffnet die Seite",
+    "datei_herunterladen": "Lädt herunter",
+    "seite_schliessen": "Schließt die Seite",
 }
 
 # Toene nur dort, wo ein gesprochener Satz im Weg waere: beim
@@ -192,7 +195,7 @@ def _nummer_gesprochen(nummer):
     ziffern = "".join(z for z in str(nummer or "")
                      if z.isdigit())
     if not ziffern:
-        return "einer unterdrueckten Nummer"
+        return "einer unterdrückten Nummer"
 
     # Handyvorwahlen sind vierstellig, Ortsvorwahlen kuerzer.
     if ziffern.startswith("01"):
@@ -368,6 +371,25 @@ def meint_eigene_einstellungen(klein_text):
             and "systemsteuerung" not in klein_text)
 
 
+def meint_handy_koppeln(text):
+    from assi_einstellungen import ohne_weckwort
+    from assi_kopplung import ist_koppelbefehl
+
+    return (ist_koppelbefehl(text)
+            or ohne_weckwort(text, anrede=True).lower().strip(" .,!?;:")
+            == "koppeln")
+
+
+def meint_handy_verbindungsstatus(text):
+    from assi_einstellungen import ohne_weckwort
+
+    satz = ohne_weckwort(text, anrede=True).lower().strip(" .,!?;:")
+    return " ".join(satz.split()) in (
+        "mit wem bin ich verbunden",
+        "bin ich verbunden",
+        "ist das handy verbunden",
+    )
+
 
 def _kette_laeuft(lisa):
     """Laeuft gerade die Rufkette des Notrufs? Funktioniert auch an
@@ -397,6 +419,10 @@ class Lisa(QMainWindow):
     # Aus dem Aufnahmefaden in den Hauptfaden: Google ging nicht,
     # die Erkennung lief lokal weiter.
     _google_rueckfall = Signal()
+    # PATCH-MARKE: startwaechter-13-dezember
+    # Ansagen des Startwaechters (assi_start) aus seinem Faden in den
+    # Hauptfaden, wo die Stimme sitzt.
+    _start_ansage = Signal(str)
 
     # PATCH-MARKE: wecker-waechter-14-oktober
     WAECHTER_INTERVALL_MS = 5000
@@ -539,6 +565,7 @@ class Lisa(QMainWindow):
         if _pause_aktiv(self):
             self._welle.sperren(True)
             self._pause_anzeigen()
+            getattr(self, "_start_geeicht", threading.Event()).set()
             return
         # Haeufige Saetze vorab erzeugen, damit die erste Antwort
         # nicht auf edge-tts warten muss.
@@ -847,6 +874,19 @@ class Lisa(QMainWindow):
         self._einkauf_takt.timeout.connect(EINKAUF.hintergrund_anstossen)
         self._einkauf_takt.start(EINKAUF.HINTERGRUND_TAKT_MS)
         EINKAUF.hintergrund_anstossen()
+        # PATCH-MARKE: handy-abgleich-12-dezember
+        # Abgleich mit dem gekoppelten Handy: Einstellungen und Kontakte,
+        # bei Aenderung und alle paar Stunden. Ohne gekoppeltes Handy
+        # kostet jeder Takt einen Blick auf eine Datei, nichts weiter.
+        try:
+            import assi_kopplung_abgleich as _HANDY_ABGLEICH
+            self._handy_abgleich = _HANDY_ABGLEICH.Abgleich()
+            self._handy_abgleich_takt = QTimer(self)
+            self._handy_abgleich_takt.timeout.connect(
+                self._handy_abgleich.takt)
+            self._handy_abgleich_takt.start(_HANDY_ABGLEICH.TAKT_MS)
+        except Exception as _fehler:
+            log("Handy-Abgleich: %s" % type(_fehler).__name__, "error")
         # Die frühere Enter-Bedienung greift nur bei der Ersatzkachel.
         import assi_anruftasten as ANRUFTASTEN
         self._anruftasten = ANRUFTASTEN.AnrufTasten(
@@ -904,7 +944,7 @@ class Lisa(QMainWindow):
             "font-size: 26px; font-weight: bold;")
         haupt.addWidget(self.lbl_zustand, 0)
 
-        self.lbl_antwort = QLabel("Noch nichts gehoert.")
+        self.lbl_antwort = QLabel("Noch nichts gehört.")
         self.lbl_antwort.setObjectName("Antwort")
         self.lbl_antwort.setWordWrap(True)
         self.lbl_antwort.setMinimumHeight(120)
@@ -967,10 +1007,14 @@ class Lisa(QMainWindow):
         # Die Weckwortmodelle brauchen rund zwanzig Sekunden.
         # Ohne diese Zeile faellt die Wartezeit bei jedem
         # Lauschbeginn erneut an und Lisa scheint taub.
-        OWW.vorwaermen()
-        # Auch das Whisper-Modell einmal vorladen, sonst
-        # wartet die erste Frage des Tages darauf.
-        WHISPER.vorwaermen()
+        # Weckwort- und Whisper-Modell vorladen, damit die erste Frage
+        # des Tages nicht wartet. PATCH-MARKE: startwaechter-13-dezember
+        # Der Startwaechter macht das mit Zeitgrenze je Schritt und
+        # sagt jeden Fehler und jedes Haengen an.
+        import assi_start as START
+        self._start_geeicht = threading.Event()
+        self._start_ansage.connect(self.stimme.sprich)
+        START.starten(self._start_ansage.emit, self._start_geeicht)
         # F drei oeffnet das Mithoerfenster. Es zeigt, was die
         # Spracherkennung liefert und wie Lisa es bewertet - die
         # einzige Moeglichkeit zu sehen, warum ein Ruf nicht ankam.
@@ -993,7 +1037,7 @@ class Lisa(QMainWindow):
         self.liste.setAccessibleName("Meldungen")
         self.liste.setAccessibleDescription(
             "Liste der Schlagzeilen. Mit den Pfeiltasten durchgehen, "
-            "mit der Eingabetaste die vollstaendige Meldung hoeren.")
+            "mit der Eingabetaste die vollständige Meldung hören.")
         self.liste.setMinimumHeight(140)
         self.liste.setMaximumHeight(240)
         self.liste.hide()
@@ -1013,9 +1057,9 @@ class Lisa(QMainWindow):
 
         leiste = QHBoxLayout()
         leiste.setSpacing(12)
-        self.btn_wecken = QPushButton("Jetzt zuhoeren  (Leertaste)")
+        self.btn_wecken = QPushButton("Jetzt zuhören  (Leertaste)")
         self.btn_wecken.setMinimumHeight(58)
-        self.btn_wecken.setAccessibleName("Jetzt zuhoeren")
+        self.btn_wecken.setAccessibleName("Jetzt zuhören")
         self.btn_wecken.setAccessibleDescription(
             "Startet die Aufnahme sofort, ohne das Weckwort zu sagen.")
         self.btn_wecken.clicked.connect(self._wecken)
@@ -1029,8 +1073,8 @@ class Lisa(QMainWindow):
         self.btn_einst.setMinimumHeight(58)
         self.btn_einst.setAccessibleName("Einstellungen")
         self.btn_einst.setAccessibleDescription(
-            "Oeffnet das Einstellungsfenster in einem eigenen "
-            "Fenster. Der Assistent laeuft dabei weiter.")
+            "Öffnet das Einstellungsfenster in einem eigenen "
+            "Fenster. Der Assistent läuft dabei weiter.")
         self.btn_einst.clicked.connect(self._einstellungen_oeffnen)
         leiste.addWidget(self.btn_einst)
 
@@ -1038,7 +1082,7 @@ class Lisa(QMainWindow):
         self.btn_ende.setObjectName("Aus")
         self.btn_ende.setMinimumHeight(58)
         self.btn_ende.setAccessibleName("Beenden")
-        self.btn_ende.setAccessibleDescription("Schliesst das Programm.")
+        self.btn_ende.setAccessibleDescription("Schließt das Programm.")
         self.btn_ende.clicked.connect(self.close)
         leiste.addWidget(self.btn_ende)
         haupt.addLayout(leiste)
@@ -1142,6 +1186,17 @@ class Lisa(QMainWindow):
         # nicht - kein Echo, keine Verzoegerung, kein Missverstaendnis.
         QShortcut(QKeySequence("Escape"), self, activated=self._abbrechen)
         QShortcut(QKeySequence("F2"), self, activated=self._einmessen)
+        # PATCH-MARKE: f1-hilfe-13-dezember
+        QShortcut(QKeySequence("F1"), self, activated=self._hilfe_zeigen)
+        # PATCH-MARKE: tastenregel-13-dezember
+        # Leertaste und Escape duerfen ein fokussiertes Bedienelement
+        # nicht uebersteuern (siehe assi_tastenregel).
+        self._tastenwaechter = TASTENREGEL.Tastenwaechter(
+            self, dashboard_fn=lambda: getattr(self, "dashboard", None),
+            einstellungen_fn=self._flaeche_wenn_offen,
+            telefon_fn=self._telefon_aktiv,
+            spricht_fn=lambda: self.stimme.beschaeftigt())
+        self._tastenwaechter.einhaengen()
         QShortcut(QKeySequence("F7"), self, self._pause_beenden,
                   context=Qt.ApplicationShortcut)
         # PATCH-MARKE einstellungen-f4
@@ -1209,15 +1264,17 @@ class Lisa(QMainWindow):
         # PATCH-MARKE: rand-nie-versperren-17-oktober
         # Dieselbe Farbe auch am Taskleistensymbol.
         try:
+            self._tray.zustand_text(WORTE.get(name, name))
             self._tray.zustand_faerben(RANDANZEIGE.FARBEN.get(rand_name))
-        except Exception:
-            pass
+        except Exception as fehler:
+            log("Tray-Zustand: %s" % type(fehler).__name__, "warning")
         # Nur der Ton meldet den Zustand. Kein melde() hier: der
         # Screenreader wuerde sonst bei jedem Wechsel dazwischenreden.
         klang(name)
 
     def _geeicht(self, schwelle):
         log("Lisa startet mit Schwelle %.6f" % schwelle)
+        getattr(self, "_start_geeicht", threading.Event()).set()
         self._begruessung()
 
     def _begruessung(self):
@@ -1238,7 +1295,9 @@ class Lisa(QMainWindow):
         if not _mikrofon_ok:
             log("Kein Mikrofon: %s" % _mikrofon_hinweis, "error")
             self.zustand("fehler")
-            self.stimme.sprich(_mikrofon_hinweis)
+            # Immer ein hoerbarer Klartext, nie ein leerer Hinweis.
+            ANSAGE.sage(ANSAGE.mikrofon_hinweis(_mikrofon_hinweis),
+                        self.stimme)
             return
         noetig, grund = _OHR.einmessung_noetig()
         if noetig:
@@ -1275,6 +1334,15 @@ class Lisa(QMainWindow):
         if _mikrofon_meldung:
             self.stimme.sprich(("%s %s" % (self._bereit_satz(),
                                            _mikrofon_meldung)).strip())
+            return
+        # PATCH-MARKE: schluessel-ansage-13-dezember
+        # Ohne Schluessel kann die Assistenz nicht antworten: Das wird
+        # gesagt, samt dem Ort, an dem man ihn einträgt.
+        _schluessel_satz = ANSAGE.schluessel_hinweis()
+        if _schluessel_satz:
+            log("Kein Schluessel eingetragen.", "error")
+            self.zustand("fehler")
+            ANSAGE.sage(_schluessel_satz, self.stimme)
             return
         # Umbau OpenRouter, 8.12.2026: Keine Startbegruessung. Sie
         # redet nicht von selbst los, sie wartet auf das Weckwort.
@@ -1346,6 +1414,13 @@ class Lisa(QMainWindow):
         # Nachhall aus dem Lautsprecher.
         import time as _t
         self._verklungen_um = _t.time()
+        if Lisa._koppel_frage_offen(self):
+            if self.stimme.beschaeftigt():
+                return
+            self.zustand("offen")
+            kopplung = self._kopplung
+            QTimer.singleShot(400, lambda: self._koppel_hoeren(kopplung))
+            return
         # PATCH-MARKE: wetter-weg-nach-ansage-13-august
         # Die Ansage ist zu Ende - die Wetteranzeige hat
         # ihren Zweck erfuellt und gibt das Dashboard
@@ -1476,6 +1551,8 @@ class Lisa(QMainWindow):
         self.ring.show()
 
     def _lauschen_starten(self):
+        if Lisa._koppel_frage_offen(self):
+            return
         if getattr(self, "_weckwort_training_offen", False):
             return
         self._kontakt_rueckfrage = None
@@ -1564,6 +1641,8 @@ class Lisa(QMainWindow):
         ueberschrieben sein, ohne dass das Mithoeren je anlief. Jeder
         Verzicht und jeder Start steht im Log, damit sich das naechste
         Mal belegen laesst, woran es lag."""
+        if Lisa._koppel_frage_offen(self):
+            return
         if getattr(self, "_weckwort_training_offen", False):
             return
         if getattr(self, "_mikrofon_aus", False):
@@ -1803,6 +1882,8 @@ class Lisa(QMainWindow):
             self._aufnehmen()
 
     def _geweckt(self, text):
+        if Lisa._koppel_frage_offen(self):
+            return
         if getattr(self, "_weckwort_training_offen", False):
             return
         if getattr(self, "_mikrofon_aus", False):
@@ -1850,6 +1931,10 @@ class Lisa(QMainWindow):
         # den Satz: Jede bekommt eine Haelfte, und es laufen
         # zwei vollstaendige Durchlaeufe mit zwei Antworten.
         alt = self._aufnahme
+        koppelfrage = Lisa._koppel_frage_offen(self)
+        if koppelfrage and (not nachlauf or self.stimme.beschaeftigt()
+                             or alt is not None):
+            return
         if alt is not None and alt.isRunning():
             if not self._im_nachlauf:
                 log("Aufnahme laeuft bereits, Ausloeser verworfen.")
@@ -1885,13 +1970,18 @@ class Lisa(QMainWindow):
             self.uhr.merke("Zustand hoert gesetzt, Ton ab")
         # Im Nachfrage-Fenster wartet sie, ob noch etwas kommt - wie
         # lange, steht in den Einstellungen.
-        geduld = float(self._nachfrage_sekunden()) if nachlauf else 7.0
-        kontaktfrage = nachlauf and bool(
+        if koppelfrage:
+            from assi_kopplung import NACHFRAGE_SEK
+            geduld = NACHFRAGE_SEK
+        else:
+            geduld = float(self._nachfrage_sekunden()) if nachlauf else 7.0
+        kontaktfrage = nachlauf and not koppelfrage and bool(
             getattr(self, "_kontakt_rueckfrage", None))
         if kontaktfrage:
             import assi_einstellungen as _E
             geduld = max(20.0, _E.nachfrage_sekunden())
-        antwortfrage = nachlauf and getattr(self, "_antwort_rueckfrage", False)
+        antwortfrage = (nachlauf and not koppelfrage
+                        and getattr(self, "_antwort_rueckfrage", False))
         if antwortfrage and not geduld:
             import assi_einstellungen as _E
             geduld = _E.VORGABE["rueckmeldung"]["nachfrage_sekunden"]
@@ -1904,7 +1994,10 @@ class Lisa(QMainWindow):
         _kurz = bool(getattr(self, "_ja_nein", None) is not None
                      or _dialog_offen or getattr(self, "_telefon_laeuft", False)
                      or kontaktfrage or antwortfrage)
-        optionen = {"volle_geduld": True} if kontaktfrage or antwortfrage else {}
+        optionen = {"volle_geduld": True} if (
+            kontaktfrage or antwortfrage or koppelfrage) else {}
+        if koppelfrage:
+            optionen["vertraulich"] = True
         if kontaktfrage:
             optionen["kontaktfrage"] = True
         if namensfrage:
@@ -1943,6 +2036,8 @@ class Lisa(QMainWindow):
         Bei Wetter und bei Handgriffen entfaellt die Bestaetigung: die
         Antwort ist ohnehin sofort da, ein vorgeschaltetes Moment mal
         wuerde sie nur ausbremsen."""
+        if Lisa._koppel_aufnahme_veraltet(self):
+            return
         # Die Quelle steht an der Aufnahme, bevor sie hier
         # weggenommen wird. Heute immer pc - mitgefuehrt fuer
         # spaetere Quellen, die dieselbe Strecke nutzen.
@@ -1956,6 +2051,9 @@ class Lisa(QMainWindow):
                 self._pause_beenden()
             else:
                 self.zustand("schlaeft")
+            return
+        if Lisa._koppel_frage_offen(self):
+            self._ja_nein_auswerten(text)
             return
         if getattr(self, "_telefon_laeuft", False):
             if not Lisa._anruf_sprachbefehl(self, text):
@@ -2077,7 +2175,10 @@ class Lisa(QMainWindow):
             self._kontakt_rueckfrage = None
             self._fuehrer_starten(text, kontaktantwort=kontaktfrage)
             return
-        if self._ohne_weckwort and self._ist_wortfetzen(text):
+        koppelbefehl = meint_handy_koppeln(text)
+        handy_statusfrage = meint_handy_verbindungsstatus(text)
+        if (self._ohne_weckwort and not (koppelbefehl or handy_statusfrage)
+                and self._ist_wortfetzen(text)):
             log("Wortfetzen im Nachfrage-Fenster verworfen: %s"
                 % text[:60])
             self._lauschen_starten()
@@ -2104,6 +2205,8 @@ class Lisa(QMainWindow):
         _dlg = getattr(self, "_anrufdialog", None)
         import assi_alarme as _ALARM_Q
         if (_ANRUF_Q.ist_anrufwunsch(text)
+                or koppelbefehl
+                or handy_statusfrage
                 or assi_kontakte.ist_anlegewunsch(text)
                 or _ALARM_Q.ist_alarmbefehl(text)
                 or self._alarm_dialog.offen
@@ -2430,6 +2533,17 @@ class Lisa(QMainWindow):
         # der Kacheluebersicht.
         if "anzeige" in klein_tel and "einstellen" in klein_tel:
             self._anzeige_einstellen()
+            return
+
+        # PATCH-MARKE: handy-koppeln-11-dezember
+        if meint_handy_koppeln(text):
+            self._handy_koppeln()
+            return
+
+        if meint_handy_verbindungsstatus(text):
+            from assi_kopplung import verbindungstext
+
+            self.stimme.sprich(verbindungstext() or "Nicht verbunden.")
             return
 
         # PATCH-MARKE: openrouter-verbinden-08-dezember
@@ -3032,6 +3146,9 @@ class Lisa(QMainWindow):
         eingeschlossen). Unklar fragt genau einmal nach ("Bitte sag ja
         oder nein."), dann gilt es als Nein - nie als Ja. Ins Log kommt
         nur das Ergebnis, nie der erkannte Text."""
+        if Lisa._koppel_frage_offen(self):
+            self._koppel_sprachantwort(text)
+            return
         import assi_anruf as _ANRUF_JA
         art = _ANRUF_JA.antwort_art(text)
         log("Antwort auf die Rueckfrage: %s" % art)
@@ -3370,6 +3487,32 @@ class Lisa(QMainWindow):
             self.zustand("spricht")
         self.stimme.sprich(satz)
 
+    def _flaeche_wenn_offen(self):
+        """Die Einstellungsflaeche, solange sie offen ist, sonst None."""
+        seite = getattr(self, "_einstellungsseite", None)
+        if seite is not None and seite.ist_offen():
+            return seite.flaeche
+        return None
+
+    def _telefon_aktiv(self):
+        """Klingelt, waehlt oder laeuft ein Anruf?"""
+        feld = getattr(self, "telefonfeld", None)
+        lage = getattr(feld, "lage", "")
+        return bool(lage in ("klingelt", "waehlt", "gespraech")
+                    or self._im_anruf())
+
+    def _hilfe_zeigen(self):
+        """F1: Tastenkuerzel und Bedienhinweise in einem kleinen
+        Dialog."""
+        if _pause_aktiv(self):
+            return
+        if not ANSAGE.nvda_aktiv():
+            ANSAGE.sage("Hilfe. Tastenkürzel und Bedienhinweise.",
+                        self.stimme)
+        if not HILFE.zeigen(self):
+            ANSAGE.sage("Die Hilfe lässt sich gerade nicht öffnen.",
+                        self.stimme)
+
     def _leertaste(self):
         """Die Leertaste bedient das Telefon, wenn eines
         klingelt oder laeuft. Sonst weckt sie wie bisher.
@@ -3561,7 +3704,7 @@ class Lisa(QMainWindow):
                 # Stueck vorgelesen ist nicht zu merken.
                 ("Erledigt. " if eintrag.get("erledigt")
                  or eintrag.get("angenommen") else "")
-                + "Ruft %s zurueck, hat um %s Uhr angerufen."
+                + "Ruft %s zurück, hat um %s Uhr angerufen."
                 % (ANRUFE._wer(eintrag), zeit)))
 
         if not zeilen:
@@ -5237,7 +5380,7 @@ class Lisa(QMainWindow):
         text = inhalt.strip()
         if len(text) > 2000:
             text = text[:2000].rstrip() + " ... Der Rest ist lang. "\
-                   "Sag Bescheid, wenn du ihn hoeren willst."
+                   "Sag Bescheid, wenn du ihn hören willst."
 
         self.stimme.sprich("Von %s: %s" % (wer, text))
 
@@ -5491,7 +5634,7 @@ class Lisa(QMainWindow):
             return
         self.stimme.sprich("Das Telefonbuch ist offen.")
 
-    def _einstellungen_oeffnen(self):
+    def _einstellungen_oeffnen(self, *, ansagen=True):
         """F4 und der Knopf. Oeffnet die Einstellungen.
 
         Das Fenster laeuft als eigener Prozess. Der Assistent
@@ -5538,6 +5681,9 @@ class Lisa(QMainWindow):
                 seite.anlernen_angefordert.connect(self._stimme_anlernen)
                 seite.neu_lernen_angefordert.connect(
                     self._stimmen_neu_trainieren)
+                # PATCH-MARKE: handy-koppeln-11-dezember
+                seite.koppeln_angefordert.connect(self._handy_koppeln)
+                seite.koppeln_antwort.connect(self._koppel_klick)
                 # PATCH-MARKE: rueckmeldung-live-30-september
                 # Rahmen und grosse Anzeige gelten sofort, nicht
                 # erst nach einem Neustart.
@@ -5578,7 +5724,8 @@ class Lisa(QMainWindow):
         # noch erneut, waehrend das Fenster ohnehin schon offen war.
         jetzt = self._zeit()
         zuletzt = self._einstellungen_angesagt_um
-        if schon_offen or (jetzt - zuletzt) < self.EINSTELLUNGEN_ANSAGE_ABSTAND:
+        if (not ansagen or schon_offen
+                or (jetzt - zuletzt) < self.EINSTELLUNGEN_ANSAGE_ABSTAND):
             return
         self._einstellungen_angesagt_um = jetzt
         self.stimme.sprich("Die Einstellungen sind offen. "
@@ -5588,10 +5735,7 @@ class Lisa(QMainWindow):
         """Eine Einstellungsseite bewegt etwas (zum Beispiel den
         Weckwort-Regler): eine laufende Ansage bricht ab, damit sich
         nichts staut."""
-        try:
-            self.stimme.abbrechen()
-        except Exception as fehler:
-            log("Ansage abbrechen: %s" % fehler, "error")
+        ANSAGE.abbrechen(self.stimme)
 
     def _fenster_zeigen(self):
         """Holt das (im Alltag versteckte) Hauptfenster sichtbar
@@ -5660,6 +5804,125 @@ class Lisa(QMainWindow):
         self._einstellungen_oeffnen()
         if self._einstellungsseite is not None:
             self._einstellungsseite.openrouter_verbinden()
+
+    # PATCH-MARKE: handy-koppeln-11-dezember
+    def _handy_koppeln(self):
+        """Sprachbefehl und Knopf "Handy koppeln": Das Ausloesen am PC
+        ist die Zustimmung. Der PC sucht das Handy im Heimnetz und
+        koppelt es ohne Rueckfrage (assi_kopplung, Protokoll Version 2).
+        Alles Gesprochene kommt ueber _koppel_ereignis."""
+        if _pause_aktiv(self):
+            return
+        import assi_kopplung as _KOPPLUNG
+        import assi_kopplung_abgleich as _ABGLEICH
+        laufend = getattr(self, "_kopplung", None)
+        if laufend is not None and laufend.laeuft():
+            self._koppel_ansagen(_KOPPLUNG.SATZ_START)
+            return
+        try:
+            if getattr(self, "_koppel_bruecke", None) is None:
+                self._koppel_bruecke = _KOPPLUNG.qt_bruecke(self)
+                self._koppel_bruecke.ereignis.connect(self._koppel_ereignis)
+            self._kopplung = _KOPPLUNG.Kopplung(
+                self._koppel_bruecke.melden,
+                _ABGLEICH.sitzung_abgleichen)
+            self._kopplung.starten()
+        except Exception as fehler:
+            self._kopplung = None
+            log("Handy koppeln: %s" % type(fehler).__name__, "error")
+            self.zustand("spricht")
+            self.stimme.sprich(_KOPPLUNG.SATZ_ABBRUCH)
+
+    def _koppel_frage_offen(self):
+        rueckruf = getattr(self, "_koppel_rueckruf", None)
+        return bool(getattr(self, "_koppel_code", None)
+                    and rueckruf is not None
+                    and getattr(self, "_ja_nein", None) is rueckruf)
+
+    def _koppel_hoeren(self, kopplung):
+        if (kopplung is self._kopplung and kopplung.laeuft()
+                and Lisa._koppel_frage_offen(self)
+                and not self.stimme.beschaeftigt()):
+            self._aufnehmen(nachlauf=True)
+
+    def _koppel_anzeige(self, code):
+        if code:
+            self._einstellungen_oeffnen(ansagen=False)
+        seite = getattr(self, "_einstellungsseite", None)
+        if seite is not None:
+            seite.koppeln_frage(code)
+
+    def _koppel_ansagen(self, satz, *, vertraulich=False):
+        self._nachlauf.stop()
+        self._im_nachlauf = False
+        self.zustand("spricht")
+        self.stimme.sprich(satz, vertraulich=vertraulich)
+
+    def _koppel_ereignis(self, art, daten):
+        """Im Hauptfaden: was der Kopplungsdienst meldet."""
+        import assi_kopplung as _KOPPLUNG
+        if art == "ende":
+            self._kopplung = None
+            # Die Anzeige "Verbunden mit Handy" auffrischen.
+            try:
+                seite = getattr(self, "_einstellungsseite", None)
+                if seite is not None:
+                    seite._handy_status_anzeigen()
+            except Exception as fehler:
+                log("Kopplung anzeigen: %s" % type(fehler).__name__, "error")
+        satz = _KOPPLUNG.ansage(art, daten)
+        if satz:
+            if art == "ende":
+                self._ausgabe_stoppen()
+            self._koppel_ansagen(satz)
+
+    def _koppel_aufnahme_veraltet(self):
+        sender = getattr(self, "sender", None)
+        aufnahme = sender() if sender is not None else None
+        return (getattr(aufnahme, "vertraulich", False) is True
+                and aufnahme is not self._aufnahme)
+
+    def _koppel_aufnahme_stoppen(self):
+        aufnahme = self._aufnahme
+        if aufnahme is not None:
+            aufnahme.stoppen()
+            aufnahme.blockSignals(True)
+            self._aufnahme = None
+
+    def _koppel_sprachantwort(self, text):
+        import assi_kopplung as _KOPPLUNG
+        if not self._kopplung.laeuft():
+            return
+        art = _KOPPLUNG.sprachantwort(text)
+        if art in ("ja", "nein"):
+            self._koppel_klick(art == "ja")
+        elif art == "wiederholen":
+            self._koppel_ansagen(
+                _KOPPLUNG.ansage("vergleich", {"code": self._koppel_code}),
+                vertraulich=True)
+        else:
+            self._koppel_ansagen(_KOPPLUNG.SATZ_NACHFRAGE if not text.strip()
+                                  else "Bitte sage Ja oder Nein.")
+
+    def _koppel_antwort(self, ja):
+        """Rueckruf fuer die gemeinsame Ja/Nein-Auswertung."""
+        import assi_kopplung as _KOPPLUNG
+        self._koppel_code = None
+        try:
+            self._koppel_anzeige(None)
+        except Exception as fehler:
+            log("Kopplung anzeigen: %s" % type(fehler).__name__, "error")
+        return "Ich übertrage." if ja else _KOPPLUNG.SATZ_ABBRUCH
+
+    def _koppel_klick(self, ja):
+        """Klick und Sprachentscheidung nutzen denselben Rueckruf."""
+        if (Lisa._koppel_frage_offen(self)
+                and self._kopplung.entscheiden(bool(ja))):
+            self._koppel_aufnahme_stoppen()
+            self._nachlauf.stop()
+            self._im_nachlauf = False
+            self._ausgabe_stoppen()
+            self._ja_nein_beantworten(bool(ja))
 
     def _mikrofon_einstellen(self):
         """Sprachbefehl "Mikrofon einstellen": der Bereich Mikrofon
@@ -6067,7 +6330,7 @@ class Lisa(QMainWindow):
         self._tray.mikrofon_beschriften(self._mikrofon_aus)
         self.stimme.sprich(text)
 
-    def _fenster_verbergen(self, text="Zurueck."):
+    def _fenster_verbergen(self, text="Zurück."):
         """Verbirgt das Fenster wieder. Im Alltag gibt es kein
         sichtbares Fenster, nur das Taskleistensymbol. Die Assistenz
         laeuft weiter.
@@ -6104,10 +6367,8 @@ class Lisa(QMainWindow):
         dazwischenreden ist das Letzte, was jemand braucht."""
         if getattr(self, "_telefon_laeuft", False):
             return
-        try:
-            self.stimme.sprich(text)
-        except Exception as fehler:
-            log("Einstellungen sprechen: %s" % fehler, "error")
+        # Zentral: NVDA zuerst (Windows), sonst die eigene Stimme.
+        ANSAGE.sage(text, self.stimme)
 
     def _seite_probe(self, name, tempo, satz):
         """Die Hoerprobe im Bereich Stimme.
@@ -6194,7 +6455,7 @@ class Lisa(QMainWindow):
             text = AUDIO.mikrofontest_auswertung(pegel, hoechster_weckwert)
         except Exception as fehler:
             log("Mikrofontest, Auswertung: %s" % fehler, "error")
-            text = "Die Auswertung ist gerade nicht moeglich."
+            text = "Die Auswertung ist gerade nicht möglich."
         self.zustand("spricht")
         self.stimme.sprich(text)
         try:
@@ -6222,7 +6483,7 @@ class Lisa(QMainWindow):
         self._lauschen_stoppen()
         self._vorleser = None
         self._messschritt = "ansage_ruhe"
-        self.lbl_antwort.setText("Einmessen laeuft.")
+        self.lbl_antwort.setText("Einmessen läuft.")
         self.zustand("spricht")
         self.stimme.sprich(
             "Drei Sekunden Ruhe bitte, nach dem Ton geht es los.")
@@ -6332,7 +6593,12 @@ class Lisa(QMainWindow):
             return
         if not spricht and self._einstellungsseite is not None \
                 and self._einstellungsseite.ist_offen():
-            self._einstellungen_zu()
+            # Ueber die Seite: Bei ungespeicherten Aenderungen
+            # kommt zuerst die Rueckfrage.
+            _erlaubt = getattr(self._einstellungsseite,
+                               "schliessen_erlaubt", None)
+            if _erlaubt is None or _erlaubt():
+                self._einstellungen_zu()
             return
         if not spricht and self._horcher is None:
             return
@@ -6610,7 +6876,12 @@ class Lisa(QMainWindow):
         self._nichts_gerufen()
 
     def _nichts_gehoert(self):
+        if Lisa._koppel_aufnahme_veraltet(self):
+            return
         self._aufnahme = None
+        if Lisa._koppel_frage_offen(self) and not _pause_aktiv(self):
+            self._ja_nein_auswerten("")
+            return
         if (getattr(self, "_kontakt_rueckfrage", None) == "name"
                 and not _pause_aktiv(self)
                 and not getattr(self, "_mikrofon_aus", False)
@@ -6668,7 +6939,7 @@ class Lisa(QMainWindow):
                 QTimer.singleShot(
                     400, lambda: self._aufnehmen(nachlauf=True))
                 return
-            self._gespraech_ende("Stille", "Ich hoere nicht mehr zu.")
+            self._gespraech_ende("Stille", "Ich höre nicht mehr zu.")
             return
         if self._im_nachlauf:
             # Im Nachfrage-Fenster hat schlicht niemand
@@ -6703,6 +6974,8 @@ class Lisa(QMainWindow):
         self._lauschen_starten()
 
     def _stoerung(self, text):
+        if Lisa._koppel_aufnahme_veraltet(self):
+            return
         self._aufnahme = None
         self._kontakt_rueckfrage = None
         self._kontakt_entwurf = None
@@ -6777,7 +7050,7 @@ class Lisa(QMainWindow):
         except Exception:
             pass
         try:
-            self.stimme.sprich("Bis dann, der Benutzer.")
+            self.stimme.sprich("Bis dann.")
         except Exception:
             pass
         try:
@@ -6840,6 +7113,10 @@ class Lisa(QMainWindow):
         except Exception as fehler:
             log("Rahmen beenden: %s" % type(fehler).__name__, "warning")
         try:
+            self._tastenwaechter.aushaengen()
+        except Exception as fehler:
+            log("Tastenwaechter: %s" % type(fehler).__name__, "warning")
+        try:
             self._tray.hide()
         except Exception:
             pass
@@ -6859,6 +7136,10 @@ def main():
     sperre = QLockFile(os.path.join(tempfile.gettempdir(), "assistenz_start.lock"))
     if not sperre.tryLock(200):
         log("Assistenz laeuft schon, zweiter Start beendet sich.")
+        # PATCH-MARKE: zweiter-start-hoerbar-13-dezember
+        # Nicht mehr stumm: Wer die Assistenz ein zweites Mal startet,
+        # soll hoeren, warum nichts passiert.
+        print(ANSAGE.zweiter_start_ansagen(), flush=True)
         sys.exit(0)
     app._sperre = sperre
     startmeldung = f"Assistenz gestartet mit {VERSION.SCHILD} um {startzeit}"

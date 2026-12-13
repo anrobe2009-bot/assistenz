@@ -51,6 +51,31 @@ class SprachausgabeUmlauteTest(unittest.TestCase):
         self.stimme.sprich(satz)
         self.assertEqual(self.erzeugt(), [satz])
 
+    def test_unicode_ansage_kommt_unveraendert_bei_der_online_stimme_an(self):
+        satz = "Die Bäckerin öffnet früh und grüßt."
+        self.stimme.sprich(satz)
+        self.assertEqual(self.erzeugt(), [satz])
+
+    def test_unicode_ansage_erreicht_espeak_als_utf8(self):
+        satz = "Die Bäckerin öffnet früh und grüßt."
+        STIMME._online_gesperrt.return_value = True
+        with (
+            mock.patch.object(STIMME.PLATTFORM, "laeuft_unter_windows",
+                              return_value=False),
+            mock.patch.object(STIMME.shutil, "which", return_value="/usr/bin/espeak-ng"),
+            mock.patch.object(STIMME, "_espeak_gemeldet", True),
+            mock.patch.object(STIMME, "_wiedergabe_umgebung", return_value=None),
+            mock.patch.object(STIMME.subprocess, "Popen") as popen,
+        ):
+            popen.return_value.poll.return_value = 0
+            popen.return_value.returncode = 0
+            self.stimme.sprich(satz)
+        popen.assert_called_once()
+        argumente = popen.call_args.args[0]
+        self.assertEqual(argumente[argumente.index("-b") + 1], "1")
+        self.assertEqual(argumente[-2:], ["--", satz.encode("utf-8")])
+        STIMME._erzeugen.assert_not_called()
+
     def test_vorab_erzeugen_nutzt_dieselben_umlaute(self):
         with mock.patch.object(STIMME.os.path, "exists", return_value=True):
             STIMME.vorab_erzeugen(["Wirklich loeschen?"])

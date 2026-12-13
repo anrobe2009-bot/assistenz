@@ -265,7 +265,7 @@ class FeldStimmeTon(STIMME.FeldStimme):
         Abschnitte hinweg (sonst kaemen Mikrofon und Lautstaerke nach
         der Spracherkennung, weil sie spaeter gebaut wurden)."""
         kette = self._fokussierbare()
-        kette += [self.knopf_zurueck, self.knopf_speichern]
+        kette += [self.knopf_zurueck, self.knopf_speichern, self.status]
         for a, b in zip(kette, kette[1:]):
             QWidget.setTabOrder(a, b)
 

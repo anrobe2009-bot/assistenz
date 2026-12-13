@@ -213,7 +213,7 @@ class FeldTelefon(FELD.Feld):
         if not self.feld_aktiv.isChecked():
             teile.append("Die Telefonie ist abgeschaltet. Es "
                          "werden keine Anrufe gemeldet und "
-                         "keine Nummern gewaehlt.")
+                         "keine Nummern gewählt.")
             teile.append("Das gilt, sobald der Assistent neu "
                          "gestartet ist.")
             return " ".join(teile)
@@ -225,6 +225,6 @@ class FeldTelefon(FELD.Feld):
         teile.append("Der Anrufmonitor ist %s."
                      % ("an" if self.feld_monitor.isChecked()
                         else "aus"))
-        teile.append("Die Aenderungen gelten, sobald der "
+        teile.append("Die Änderungen gelten, sobald der "
                      "Assistent neu gestartet ist.")
         return " ".join(teile)

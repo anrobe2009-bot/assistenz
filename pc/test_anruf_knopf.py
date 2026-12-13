@@ -480,6 +480,10 @@ class HilfsprozessBefehlTest(unittest.TestCase):
 class HostTest(unittest.TestCase):
     """Die Haupt-Anwendung: Lagen und Klicks wie bei der Kachel."""
 
+    def setUp(self):
+        import testhilfe
+        testhilfe.isoliere(self)
+
     def _host(self):
         import assi
         import test_telefon_linux as T

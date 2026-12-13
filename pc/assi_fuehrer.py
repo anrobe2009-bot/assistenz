@@ -165,6 +165,14 @@ class Fuehrer(QThread):
             return
         log("Fuehrer startet: fachbereich=%s quelle=%s"
             % (self.fachbereich, self.quelle))
+        # Der Satz geht an das Postwerkzeug: Abschicken prueft dort
+        # selbst, ob er ein ausdrueckliches Ja ist.
+        try:
+            import assi_werkzeug_post as POSTWERKZEUG
+            POSTWERKZEUG.nutzersatz_merken(self.text)
+        except Exception as fehler:
+            log("Postwerkzeug: Satz nicht gemerkt (%s)"
+                % type(fehler).__name__, "warning")
         self.verlauf.append(DENKER.zug_nutzer(self.text))
         werkzeugliste = WERKZEUGE.liste(self.fachbereich)
 
@@ -267,7 +275,9 @@ class Fuehrer(QThread):
                     _melden = None
 
                 if _melden:
-                    self._begleiten(str(_melden))
+                    # Vom Werkzeug selbst, aus dem Code: wird nicht
+                    # gegengeprueft (bei Mails ist es der Wortlaut).
+                    self._begleiten(str(_melden), pruefen=False)
                 elif _zeit.time() - _begonnen > 2.0:
                     # Kein eigener Satz, aber es hat gedauert.
                     # Dann wenigstens ein Lebenszeichen mit dem,
@@ -310,6 +320,15 @@ class Fuehrer(QThread):
         if self._schon_gesagt(text):
             log("Schlusssatz war schon die Begleitung, "
                 "uebersprungen.")
+            return
+
+        # Lief ein Postwerkzeug, wird der Modelltext gegen den Inhalt
+        # der Mail geprueft: Erfundene Orte, Zeiten oder Namen
+        # werden nicht gesprochen.
+        text = self._post_geprueft(text)
+        if not (text or "").strip():
+            # Verworfen: Der Wortlaut war schon gesprochen. Die leere
+            # Antwort setzt den Rahmen zurueck (siehe run()).
             return
 
         self._fertig_gemeldet = True
@@ -371,7 +390,7 @@ class Fuehrer(QThread):
         "post_vorlesen": "Ich habe die Nachricht.",
         "post_antworten": "Die Antwort steht.",
         "post_abschicken": "Ist raus.",
-        "post_wegraeumen_ja": "Weggeraeumt.",
+        "post_wegraeumen_ja": "Weggeräumt.",
         "nachrichten": "Die Schlagzeilen habe ich.",
         "artikel": "Den Artikel habe ich.",
         "suche": "Ich habe etwas gefunden.",
@@ -382,9 +401,28 @@ class Fuehrer(QThread):
         "pdf_ablegen": "Das PDF liegt in der Ablage.",
     }
 
-    def _begleiten(self, text):
+    @staticmethod
+    def _post_geprueft(text):
+        """Prueft Modelltext gegen den Mailinhalt, falls ein
+        Postwerkzeug lief (siehe assi_werkzeug_post.antwort_pruefen).
+        Erfundene Angaben fuehren zum Verwerfen oder zum Originaltext.
+        Faellt die Pruefung selbst aus, geht der Text unveraendert
+        durch - sie ist eine zweite Sicherung, kein Ersatz fuer den
+        Wortlaut, den der Code spricht."""
+        try:
+            import assi_werkzeug_post as POSTWERKZEUG
+            return POSTWERKZEUG.antwort_pruefen(text)
+        except Exception as fehler:
+            log("Postpruefung: %s" % type(fehler).__name__, "warning")
+            return text
+
+    def _begleiten(self, text, pruefen=True):
         """Spricht den Satz, der neben dem Werkzeugruf stand."""
         satz = text.strip()
+        if pruefen:
+            satz = (self._post_geprueft(satz) or "").strip()
+            if not satz:
+                return
         if self._schon_gesagt(satz):
             return
         self._gesagt.append(satz)

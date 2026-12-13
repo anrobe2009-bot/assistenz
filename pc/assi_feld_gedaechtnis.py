@@ -154,7 +154,7 @@ class FeldGedaechtnis(FELD.Feld):
             satz = "Gemerkt als %s, Nummer %s: %s" % (
                 art, nummer, text)
         elif vorgang == "ersetzt":
-            satz = ("Ein sehr aehnlicher Eintrag stand schon da "
+            satz = ("Ein sehr ähnlicher Eintrag stand schon da "
                     "und wurde ersetzt, Nummer %s: %s"
                     % (nummer, text))
         elif vorgang == "vorhanden":

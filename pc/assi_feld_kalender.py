@@ -345,6 +345,7 @@ class FeldKalender(FELD.Feld):
         satz = STATUS_TEXTE.get(schluessel, STATUS_TEXTE["fehler"])
         self.stand.setText(satz)
         self.stand.setAccessibleName(satz)
+        self.status.meldung(satz)
         self.stand.setProperty("zustand", zustand)
         self._neu_stilen(self.stand)
 

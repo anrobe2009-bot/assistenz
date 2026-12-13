@@ -83,6 +83,9 @@ class Einstellungsseite(QObject):
     # PATCH-MARKE: stimmen-anlernen-17-oktober
     anlernen_angefordert = Signal(str)
     neu_lernen_angefordert = Signal()
+    # PATCH-MARKE: handy-koppeln-11-dezember
+    koppeln_angefordert = Signal()
+    koppeln_antwort = Signal(bool)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -91,6 +94,7 @@ class Einstellungsseite(QObject):
         self.flaeche.gewaehlt.connect(self._oeffnen)
         self.flaeche.zurueck.connect(self._zurueck)
         self.flaeche.vorlesen.connect(self.sagen.emit)
+        self.flaeche.knopf_koppeln.gewaehlt.connect(self._koppeln)
 
         self._gebaut = {}
 
@@ -110,6 +114,13 @@ class Einstellungsseite(QObject):
                 "%s %s" % (kachel.accessibleDescription(), grund))
 
     # ------------------------------------------------ Oeffnen
+
+    def _koppeln(self):
+        # Das Ausloesen ist die Zustimmung (Protokoll Version 2): Es gibt
+        # keinen Code und kein Ja mehr. Der Knopf liegt im Postfach, dort
+        # zeigt die Seite auch "Verbunden mit Handy".
+        self._oeffnen("e_nachrichten", ansagen=False)
+        self.koppeln_angefordert.emit()
 
     def _feld(self, schluessel):
         """Baut das Feld beim ersten Mal und behaelt es."""
@@ -173,6 +184,11 @@ class Einstellungsseite(QObject):
                 self.weckwort_test_angefordert.emit)
         if hasattr(feld, "ja_nein_erwartet"):
             feld.ja_nein_erwartet.connect(self.ja_nein_erwartet.emit)
+        # PATCH-MARKE: handy-koppeln-11-dezember
+        if hasattr(feld, "koppeln_angefordert"):
+            feld.koppeln_angefordert.connect(self.koppeln_angefordert.emit)
+        if hasattr(feld, "koppeln_antwort"):
+            feld.koppeln_antwort.connect(self.koppeln_antwort.emit)
         # PATCH-MARKE: audio-bereich-14-oktober
         if hasattr(feld, "mikrofon_test_angefordert"):
             feld.mikrofon_test_angefordert.connect(
@@ -199,6 +215,13 @@ class Einstellungsseite(QObject):
         except Exception as fehler:
             self.sagen.emit("Der Bereich %s lässt sich nicht "
                             "laden: %s" % (feld.wort, fehler))
+        # Stand merken: Alles danach gilt als ungespeicherte Aenderung.
+        if hasattr(feld, "merken"):
+            try:
+                feld.merken()
+            except Exception as fehler:
+                self.sagen.emit("Der Bereich %s lässt sich nicht "
+                                "vermerken: %s" % (feld.wort, fehler))
         # Der kurze Satz der Kategorie als Hilfe oben im Inhalt.
         kat = KATEGORIEN.finde(schluessel)
         if kat is not None and hasattr(feld, "setze_hilfe"):
@@ -221,8 +244,20 @@ class Einstellungsseite(QObject):
 
     def _zurueck(self):
         """Der Pfeil oben rechts und Escape in der Leiste: aus den
-        Einstellungen zurueck zum Dashboard."""
+        Einstellungen zurueck zum Dashboard. Ist ein Bereich mit
+        ungespeicherten Aenderungen offen, kommt zuerst die
+        Rueckfrage."""
+        if not self.schliessen_erlaubt():
+            return
         self.zurueck.emit()
+
+    def schliessen_erlaubt(self):
+        """False, wenn ein offener Bereich ungespeicherte Aenderungen
+        hat und der Benutzer in der Rueckfrage Nein gesagt hat."""
+        feld = self.flaeche.inhalt()
+        if feld is not None and hasattr(feld, "verwerfen_fragen"):
+            return bool(feld.verwerfen_fragen())
+        return True
 
     # ------------------------------------------------ Einbau
 
@@ -265,6 +300,7 @@ class Einstellungsseite(QObject):
 
     def zeigen(self):
         """Legt die Einstellungen ueber das Dashboard."""
+        self._handy_status_anzeigen()
         self._passen()
         self.flaeche.show()
         self.flaeche.raise_()
@@ -279,10 +315,7 @@ class Einstellungsseite(QObject):
             # Schmales Fenster: erst die Liste, ein Druck oeffnet den
             # Inhalt. Die Auswahl bleibt.
             self.flaeche.zur_liste()
-        # Der Tastaturweg beginnt in der Leiste, nicht dahinter.
-        eintrag = self.flaeche.kachel(letzte)
-        if eintrag is not None:
-            eintrag.setFocus(Qt.OtherFocusReason)
+        self.flaeche.knopf_koppeln.setFocus(Qt.OtherFocusReason)
 
     def oeffne_bereich(self, schluessel):
         """Zeigt die Einstellungen und springt direkt in einen
@@ -304,6 +337,21 @@ class Einstellungsseite(QObject):
                 except Exception as fehler:
                     self.sagen.emit("Der Abschnitt lässt sich nicht "
                                     "zeigen: %s" % fehler)
+
+    def koppeln_frage(self, code):
+        """Zeigt den Vergleich im Postfach, auch beim Start per Stimme."""
+        if code:
+            self._oeffnen("e_nachrichten", ansagen=False)
+        else:
+            self._handy_status_anzeigen()
+        feld = self.feld("e_nachrichten")
+        if feld is not None:
+            feld.koppeln_frage(code)
+
+    def _handy_status_anzeigen(self):
+        from assi_kopplung import verbindungstext
+
+        self.flaeche.handy_status_setzen(verbindungstext())
 
     def openrouter_verbinden(self):
         """Sprachbefehl "verbinde mit OpenRouter": Seite Anbieter

@@ -568,7 +568,7 @@ class FeldWeckwort(FELD.Feld):
 
     def _tab_folge(self):
         kette = [self.regler, self.schalter_ton, self.knopf_zurueck,
-                 self.knopf_speichern]
+                 self.knopf_speichern, self.status]
         for a, b in zip(kette, kette[1:]):
             QWidget.setTabOrder(a, b)
 

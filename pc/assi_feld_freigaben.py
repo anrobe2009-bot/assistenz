@@ -30,12 +30,17 @@ import assi_einstellungsfeld as FELD
 WORT = "Freigaben"
 SCHLUESSEL = "e_freigaben"
 
+HG_TITEL = "Zugriff auf HAUSGEMACHT: nur Einkaufszettel"
+HG_KLARTEXT = ("Die Assistenz darf Artikel auf deinen HAUSGEMACHT-"
+               "Einkaufszettel setzen. Auf nichts anderes in HAUSGEMACHT "
+               "hat sie Zugriff.")
+
 # Schluessel, Wort und was er wirklich freigibt. Die Reihenfolge
 # aendert sich nicht, wenn etwas dazukommt - Neues geht ans Ende.
 SCHALTER = [
     ("pc_zugriff", "PC-Zugriff",
      "Der Assistent darf Dateien und Programme auf diesem "
-     "Rechner oeffnen."),
+     "Rechner öffnen."),
     ("email", "E-Mail",
      "Der Assistent darf Nachrichten lesen und vorlesen."),
     ("kalender", "Kalender",
@@ -57,7 +62,7 @@ SCHALTER = [
      "etwa Wetter und Nachrichten frisch halten."),
     ("internet", "Internet und Browser",
      "Der Assistent darf im Internet suchen und Internetseiten "
-     "im Browser oeffnen."),
+     "im Browser öffnen."),
     ("hausgemacht_autostart", "HAUSGEMACHT automatisch starten",
      "Beim Eintragen auf den Einkaufszettel darf der Assistent "
      "HAUSGEMACHT starten."),
@@ -69,12 +74,31 @@ class FeldFreigaben(FELD.Feld):
     def __init__(self, farbe, parent=None):
         super().__init__(SCHLUESSEL, WORT, farbe, parent)
 
+        # Eigene, gut sichtbare Einwilligung: Zugriff auf HAUSGEMACHT,
+        # nur Einkaufszettel. Ohne gespeichertes Ja gilt Nein.
+        self.hg_titel = self.ueberschrift(HG_TITEL)
+        self.hg_text = self.ueberschrift(HG_KLARTEXT)
+        self.hg_text.setWordWrap(True)
+        self.hg_schalter = self.kaestchen(HG_TITEL, False, HG_KLARTEXT)
+        self.hg_zustand = self.ueberschrift("")
+        self.hg_schalter.toggled.connect(self._hg_zustand_zeigen)
+        self._hg_start = "offen"
+        self.abstand()
+
         self.schalter = {}
         for schluessel, wort, beschreibung in SCHALTER:
             self.schalter[schluessel] = self.kaestchen(
                 wort, False, beschreibung)
 
+
         self.laden()
+
+    def _hg_zustand_zeigen(self, an=None):
+        an = self.hg_schalter.isChecked() if an is None else an
+        self.hg_zustand.setText("Zugriff auf HAUSGEMACHT ist %s."
+                                % ("eingeschaltet" if an else "ausgeschaltet"))
+        self.hg_schalter.setAccessibleDescription(
+            "%s %s" % (HG_KLARTEXT, self.hg_zustand.text()))
 
     # ------------------------------------------------ Laden
 
@@ -83,6 +107,9 @@ class FeldFreigaben(FELD.Feld):
         freigaben = daten.get("freigaben") or {}
         for schluessel, feld in self.schalter.items():
             feld.setChecked(bool(freigaben.get(schluessel, False)))
+        self._hg_start = EINSTELLUNGEN.hausgemacht_verbinden()
+        self.hg_schalter.setChecked(self._hg_start == "ja")
+        self._hg_zustand_zeigen()
 
     # ------------------------------------------------ Sichern
 
@@ -92,6 +119,14 @@ class FeldFreigaben(FELD.Feld):
         for schluessel, feld in self.schalter.items():
             freigaben[schluessel] = bool(feld.isChecked())
         daten["freigaben"] = freigaben
+        # Eine noch offene Entscheidung bleibt offen, solange der
+        # Schalter nicht angefasst wurde.
+        an = bool(self.hg_schalter.isChecked())
+        if an != (self._hg_start == "ja"):
+            self._hg_start = "ja" if an else "nein"
+            einkauf = dict(daten.get("einkauf") or {})
+            einkauf["hausgemacht"] = self._hg_start
+            daten["einkauf"] = einkauf
         EINSTELLUNGEN.speichere_einstellungen(daten)
 
         offen = sum(1 for feld in self.schalter.values()
@@ -104,4 +139,6 @@ class FeldFreigaben(FELD.Feld):
         else:
             zusatz = ("%d von %d Freigaben sind erteilt."
                       % (offen, gesamt))
-        return "Freigaben gespeichert. %s" % zusatz
+        hg = ("Zugriff auf HAUSGEMACHT ist eingeschaltet, nur Einkaufszettel."
+              if an else "Zugriff auf HAUSGEMACHT ist ausgeschaltet.")
+        return "Freigaben gespeichert. %s %s" % (zusatz, hg)

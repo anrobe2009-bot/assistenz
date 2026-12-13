@@ -98,7 +98,7 @@ class Agentenverwaltung(QWidget):
 
         self.knopf_zu = FELD.Knopf("Zurück", "zurueck", self)
         self.knopf_zu.beschriften(
-            "Schliesst die Agentenverwaltung, ohne zu speichern.")
+            "Schließt die Agentenverwaltung, ohne zu speichern.")
         self.knopf_zu.clicked.connect(self._zurueck)
         leiste.addWidget(self.knopf_zu)
 
@@ -153,7 +153,7 @@ class Agentenverwaltung(QWidget):
             "Wissensbasis des Agenten für %s"
             % BEREICH_WORT.get(bereich, bereich))
         feld_wissen.setAccessibleDescription(
-            "Freier Text, waechst mit der Zeit. Wird nur geladen, "
+            "Freier Text, wächst mit der Zeit. Wird nur geladen, "
             "wenn eine Anfrage zu diesem Fachbereich passt.")
         feld_wissen.setTabChangesFocus(True)
         feld_wissen.setFixedHeight(int(96 * self.faktor))

@@ -29,15 +29,18 @@ nur bei Google. IMAP kann jeder Anbieter.
 Gmail ist dabei kein eigener Weg, sondern derselbe: nur mit
 App-Kennwort statt gewoehnlichem Kennwort.
 
-WAS ES HEUTE NOCH NICHT TUT
+VERSENDEN
 
-Versenden. Der Kern kann es, der Assistent nicht - eine
-abgeschickte Nachricht holt niemand zurueck, und wann etwas
-abgeschickt werden darf, ist eine eigene Entscheidung.
+Antworten geht ueber assi_werkzeug_post: erst ein Entwurf, dann
+Vorlesen, abgeschickt wird nur nach einem ausdruecklichen Ja. Der
+Ausgangsserver kommt je Konto aus SMTP_ANBIETER (smtp_zugang).
+Eine ganz neue Mail an eine frei genannte Adresse gibt es noch nicht.
 """
 
+import logging
 import os
 import sys
+import time
 
 # PATCH-MARKE: mail-eigen-13-august
 # Der Mailkern liegt im eigenen Ordner, nicht daneben: Beim
@@ -62,12 +65,31 @@ ANBIETER = {
     "mailbox.org": ("imap.mailbox.org", 993, ""),
 }
 
+# Die Ausgangsserver (SMTP) der gaengigen Anbieter. Port 465 heisst
+# verschluesselt von Anfang an, 587 heisst STARTTLS. Wer hier nicht
+# steht, traegt smtp_server und smtp_port am Konto von Hand ein -
+# geraten wird nicht, denn ein falscher Server wuerde das Kennwort
+# an eine fremde Stelle schicken.
+SMTP_ANBIETER = {
+    "gmail.com": ("smtp.gmail.com", 465),
+    "googlemail.com": ("smtp.gmail.com", 465),
+    "gmx.de": ("mail.gmx.net", 465),
+    "gmx.net": ("mail.gmx.net", 465),
+    "web.de": ("smtp.web.de", 587),
+    "t-online.de": ("securesmtp.t-online.de", 465),
+    "outlook.com": ("smtp-mail.outlook.com", 587),
+    "hotmail.com": ("smtp-mail.outlook.com", 587),
+    "posteo.de": ("posteo.de", 465),
+    "mailbox.org": ("smtp.mailbox.org", 465),
+    "netcologne.de": ("smtp.netcologne.de", 465),
+}
+
 _KERN = None
 _KONTO = None
 _VORRAT = None
 
 
-def _kern():
+def _kern(*, abgleich=False):
     """Der eigene IMAP-Kern.
 
     PATCH-MARKE: mail-eigen-13-august
@@ -81,6 +103,8 @@ def _kern():
     try:
         import assi_mailkern
     except Exception as fehler:
+        if abgleich:
+            raise
         return None, ("Der Mailkern lässt sich nicht laden: %s"
                       % fehler)
     _KERN = assi_mailkern
@@ -261,7 +285,54 @@ def _eintrag(name=None):
     return None
 
 
-def _konto(name=None):
+def smtp_zugang(name=None):
+    """Der Ausgangsserver eines Kontos: (server, port, fehler).
+
+    Vorrang hat, was am Konto in den Einstellungen als smtp_server
+    und smtp_port steht. Sonst entscheidet die Domain der Adresse
+    ueber SMTP_ANBIETER. Kennt keines von beiden den Anbieter, kommt
+    ein Fehlertext statt eines geratenen Servers."""
+    eintrag = _eintrag(name)
+    if eintrag is None:
+        return "", 0, "Es ist kein Postfach hinterlegt."
+
+    adresse = eintrag["adresse"]
+    eigen_server, eigen_port = "", None
+    try:
+        import assi_einstellungen as EINSTELLUNGEN
+        post = (EINSTELLUNGEN.lade_einstellungen() or {}).get("post") or {}
+        rohe = post.get("konten")
+        if not (isinstance(rohe, list) and rohe):
+            rohe = [post]
+        for roh in rohe:
+            if isinstance(roh, dict) and str(
+                    roh.get("adresse") or "").strip().lower() \
+                    == adresse.strip().lower():
+                eigen_server = str(roh.get("smtp_server") or "").strip()
+                eigen_port = roh.get("smtp_port")
+                break
+    except Exception:
+        pass
+
+    if eigen_server:
+        try:
+            port = int(eigen_port or 465)
+        except Exception:
+            port = 465
+        return eigen_server, port, ""
+
+    bereich = adresse.strip().lower().split("@", 1)[-1]
+    treffer = SMTP_ANBIETER.get(bereich)
+    if treffer:
+        return treffer[0], treffer[1], ""
+
+    return "", 0, ("Für %s kenne ich den Ausgangsserver nicht. Er muss "
+                   "in den Einstellungen beim Postfach eingetragen "
+                   "werden, sonst schicke ich nichts ab."
+                   % eintrag["name"])
+
+
+def _konto(name=None, *, abgleich=False):
     """Die Verbindung zu einem Postfach, einmal aufgebaut."""
     global _VORRAT
 
@@ -276,7 +347,7 @@ def _konto(name=None):
     if schon is not None:
         return schon, _VORRAT, ""
 
-    kern, fehler = _kern()
+    kern, fehler = _kern(abgleich=abgleich)
     if kern is None:
         return None, None, fehler
 
@@ -288,21 +359,15 @@ def _konto(name=None):
         return None, None, ("Für %s ist kein Server "
                             "hinterlegt." % eintrag["name"])
 
-    # Vor JEDEM Aufbau neu setzen. Der Kern haelt diese Werte
-    # global - wer sie einmal setzt und danach ein zweites
-    # Konto oeffnet, schickt NetCologne zu Gmail.
-    try:
-        kern.IMAP_HOST = eintrag["server"]
-        kern.IMAP_PORT = int(eintrag["port"] or 993)
-    except Exception:
-        pass
-
     try:
         if _VORRAT is None:
             _VORRAT = kern.MailStore(DATENBANK)
         konto = kern.Account(eintrag["name"], eintrag["adresse"],
-                             schluessel)
+                             schluessel, host=eintrag["server"],
+                             port=eintrag["port"])
     except Exception as fehler:
+        if abgleich:
+            raise
         return None, None, _klartext(kern, fehler)
 
     _KONTEN[eintrag["name"]] = konto
@@ -446,7 +511,7 @@ def pruefen(name=None):
     try:
         konto.sync(vorrat, limit=20)
     except Exception as fehler:
-        return False, _klartext(kern, fehler)
+        return False, _klartext(kern, kern.error_message(fehler, konto.password))
     adresse = zugang()[0]
     return True, "Das Postfach %s ist erreichbar." % adresse
 
@@ -455,15 +520,33 @@ def pruefen(name=None):
 
 def abgleichen(hoechstens=100, name=None):
     """Holt neue Kopfzeilen vom Server."""
-    konto, vorrat, fehler = _konto(name)
-    if konto is None:
-        return False, fehler
-    kern, _ = _kern()
+    konto = None
     try:
-        konto.sync(vorrat, limit=int(hoechstens))
+        konto, vorrat, meldung = _konto(name, abgleich=True)
+        if konto is not None:
+            konto.sync(vorrat, limit=int(hoechstens))
+            return True, ""
+        # Fehlende Einrichtung wurde als Meldung zurückgegeben.
+        ausnahme = None
     except Exception as fehler:
-        return False, _klartext(kern, fehler)
-    return True, ""
+        ausnahme = fehler
+        meldung = str(fehler)
+
+    if konto is not None:
+        kontoname, server, port = konto.name, konto.host, konto.port
+    else:
+        eintrag = _eintrag(name) or {}
+        kontoname = eintrag.get("name") or name or "unbekannt"
+        server, port = eintrag.get("server", "unbekannt"), eintrag.get("port", "unbekannt")
+    if ausnahme is not None and _KERN is not None:
+        geheim = konto.password if konto is not None else kennwort_von(kontoname)
+        meldung = _KERN.error_message(ausnahme, geheim)
+    logging.getLogger("assistenz").error(
+        "Postfach: Abgleich für %s fehlgeschlagen (Server %s, Port %s): %s: %r",
+        kontoname, server, port,
+        type(ausnahme).__name__ if ausnahme is not None else "Einrichtung",
+        meldung)
+    return False, "Ich komme gerade nicht an das Postfach %s." % kontoname
 
 
 # PATCH-MARKE post-adresse
@@ -502,11 +585,23 @@ def _als_text(inhalt):
     Tupel aus Text, Anhaengen und HTML, oder ein Woerterbuch
     zurueck. Wer nur den einen Fall annimmt, bekommt beim
     naechsten Absender eine leere Nachricht."""
+    html = ""
     if isinstance(inhalt, (list, tuple)) and inhalt:
+        if len(inhalt) > 2:
+            html = inhalt[2]
         inhalt = inhalt[0]
     if isinstance(inhalt, dict):
+        html = inhalt.get("html") or ""
         inhalt = inhalt.get("text") or inhalt.get("body") or ""
-    return str(inhalt or "").strip()
+    klar = str(inhalt or "").strip()
+    if klar:
+        return klar
+    # Kein Nur-Text-Teil: der HTML-Teil ist die Quelle.
+    if html and str(html).strip():
+        from assi_mailhilfen import strip_html
+        return (strip_html(str(html), zitat_weg=True)
+                or strip_html(str(html)) or "").strip()
+    return ""
 
 
 def _hat_inhalt(inhalt):
@@ -537,15 +632,32 @@ def ungelesen(name=None):
         return 0, str(fehler)
 
 
-def liste(nur_ungelesen=True, hoechstens=20, name=None):
-    """Die neuesten Nachrichten als Liste."""
+def liste(nur_ungelesen=True, hoechstens=20, name=None, absender="",
+          eigene_ausblenden=False):
+    """Die neuesten Nachrichten als Liste.
+
+    absender: Text, der im Absendernamen oder in der Adresse stehen
+    muss. eigene_ausblenden: Nachrichten von den Adressen der
+    eigenen Konten weglassen."""
     konto, vorrat, fehler = _konto(name)
     if konto is None:
         return [], fehler
+    eigene = []
+    if eigene_ausblenden:
+        eigene = [k["adresse"] for k in konten() if k.get("adresse")]
+    # Die neuen Angaben nur mitgeben, wenn sie gebraucht werden:
+    # Der Aufruf ohne Suche bleibt genau der alte.
+    zusatz = {}
+    suche = str(absender or "").strip()
+    if suche:
+        zusatz.update(filter_text=suche, sender_only=True)
+    if eigene:
+        zusatz["exclude_addrs"] = eigene
     try:
         roh = vorrat.list_messages(_schluessel(konto),
                                    only_unread=bool(nur_ungelesen),
-                                   limit=int(hoechstens))
+                                   limit=int(hoechstens),
+                                   **zusatz)
     except Exception as fehler:
         return [], str(fehler)
 
@@ -613,6 +725,17 @@ def bericht(hoechstens=5):
     return "%s. %s." % (kopf, ". ".join(teile))
 
 
+def zwischenstand(kennung, name=None):
+    """Gespeicherter Mailtext und sein Alter in Minuten, ohne Serverabruf."""
+    konto, vorrat, _ = _konto(name)
+    if konto is None:
+        return "", None
+    schluessel = _schluessel(konto)
+    inhalt, abgelegt = vorrat.get_body(schluessel, kennung, mit_zeit=True)
+    alter = None if abgelegt is None else max(0, int((time.time() - abgelegt) / 60))
+    return _als_text(inhalt), alter
+
+
 def text(kennung, name=None):
     """Der Text einer Nachricht, zum Vorlesen."""
     konto, vorrat, fehler = _konto(name)
@@ -639,13 +762,9 @@ def text(kennung, name=None):
                 except Exception:
                     pass
     except Exception as fehler:
-        return "", _klartext(kern, fehler)
+        return "", _klartext(kern, kern.error_message(fehler, konto.password))
 
-    if isinstance(inhalt, (list, tuple)) and inhalt:
-        inhalt = inhalt[0]
-    if isinstance(inhalt, dict):
-        inhalt = inhalt.get("text") or inhalt.get("body") or ""
-    return (str(inhalt or "").strip(), "")
+    return (_als_text(inhalt), "")
 
 
 if __name__ == "__main__":

@@ -85,12 +85,29 @@ def modell_holen():
     with _sperre:
         if _modell is None:
             from faster_whisper import WhisperModel
+            import assi_modelle as MODELLE
             name = _modell_name()
+            # Erst der Paketordner (geprueft), dann der Cache. Im
+            # Paket nie ein Download. Fehlt das Modell, kommt
+            # ModellFehlt mit einem Satz fuer die Sprachausgabe.
+            quelle, nur_lokal = MODELLE.whisper_quelle(name)
             start = time.time()
-            _modell = WhisperModel(name, device="cpu",
-                                   compute_type=RECHENART)
-            log("Whisper-Modell %s geladen in %.1f s"
-                % (name, time.time() - start))
+            try:
+                _modell = WhisperModel(quelle, device="cpu",
+                                       compute_type=RECHENART,
+                                       local_files_only=nur_lokal)
+            except MODELLE.ModellFehlt:
+                raise
+            except Exception as fehler:
+                if nur_lokal and quelle == name:
+                    raise MODELLE.ModellFehlt(
+                        "Das Spracherkennungsmodell fehlt. "
+                        "Bitte Assistenz neu installieren.",
+                        "Whisper %s weder im Paket noch im Cache: %s"
+                        % (name, fehler))
+                raise
+            log("Whisper-Modell %s geladen in %.1f s (%s)"
+                % (name, time.time() - start, quelle))
         return _modell
 
 

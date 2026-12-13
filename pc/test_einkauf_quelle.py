@@ -19,6 +19,11 @@ import assi_werkzeug_suche as S
 
 
 class ErkennenTest(unittest.TestCase):
+    def setUp(self):
+        # Des Benutzers echtes Weckwort steht nicht in einstellungen.json der Tests.
+        import testhilfe
+        testhilfe.isoliere(self)
+
     def test_befehle(self):
         for satz in ("Alexa, trag Blumenkohl in den Einkaufszettel ein",
                      "setz Milch auf die Einkaufsliste",
@@ -98,6 +103,16 @@ class WegTest(unittest.TestCase):
             E.assi_plattform, "datenordner", return_value=self.t.name)
         datenordner.start()
         self.addCleanup(datenordner.stop)
+        import testhilfe
+        testhilfe.logger_aktiv(self)   # test_artikel_nie_im_log liest das Protokoll
+        # Zustimmung zur Kopplung gespeichert (ohne Ja gilt Nein).
+        datei = os.path.join(self.t.name, "einstellungen.json")
+        with open(datei, "w", encoding="utf-8") as ziel:
+            json.dump({"einkauf": {"hausgemacht": "ja"}}, ziel)
+        einstellungen = mock.patch.object(
+            E.EINSTELLUNGEN, "EINSTELLUNGEN_DATEI", datei)
+        einstellungen.start()
+        self.addCleanup(einstellungen.stop)
         self.ordner = os.path.join(self.t.name, "einkauf_eingang")
         os.makedirs(self.ordner)
 
@@ -232,6 +247,8 @@ class WegTest(unittest.TestCase):
 
 class QuelleTest(unittest.TestCase):
     def setUp(self):
+        import testhilfe
+        testhilfe.isoliere(self)
         S.quellen_leeren()
         self.addCleanup(S.quellen_leeren)
 
@@ -292,6 +309,9 @@ class AnbindungTest(unittest.TestCase):
             E.assi_plattform, "datenordner", return_value=self.t.name)
         datenordner.start()
         self.addCleanup(datenordner.stop)
+        # Der Weg zu HAUSGEMACHT gilt nur mit gespeichertem Ja.
+        import testhilfe
+        testhilfe.isoliere(self, {"einkauf": {"hausgemacht": "ja"}})
 
     def _lisa(self):
         import assi

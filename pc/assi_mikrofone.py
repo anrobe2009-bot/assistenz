@@ -549,7 +549,7 @@ NAHE_FAKTOR = 1.5
 NICHTS_RMS = STILL_RMS
 
 SATZ_ANSAGE = ("Sprich jetzt normal. Ich sage dir, welches Mikrofon dich "
-               "hoert.")
+               "hört.")
 SATZ_NICHTS = ("Ich habe nichts gehört. Prüfe, ob dein Mikrofon "
                "eingeschaltet ist.")
 SATZ_FRAGE = "Soll ich dieses Mikrofon verwenden?"

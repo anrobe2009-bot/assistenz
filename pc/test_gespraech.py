@@ -6,9 +6,13 @@ import unittest
 from unittest.mock import Mock, patch
 
 import assi_gespraech as G
+import testhilfe
 
 
 class Erkennung(unittest.TestCase):
+    def setUp(self):
+        testhilfe.isoliere(self)
+
     def test_start(self):
         for t in ("Gespräch", "Gespräch starten.", "Alexa, lass uns reden", "Gesprächsmodus an"):
             self.assertTrue(G.ist_start(t), t)
@@ -29,6 +33,9 @@ class Erkennung(unittest.TestCase):
 
 class ZeitPause(unittest.TestCase):
     J = datetime.datetime(2026, 12, 9, 8, 30)
+
+    def setUp(self):
+        testhilfe.isoliere(self)
 
     def test_dauer(self):
         self.assertEqual(G.pause_befehl("Alexa, Pause 10 Minuten", self.J), ("zeit", 600))
@@ -144,6 +151,7 @@ class PauseAblauf(unittest.TestCase):
     """Ablauf der zeitbegrenzten Pause mit einer Attrappe statt Fenster."""
 
     def setUp(self):
+        testhilfe.isoliere(self)
         import types
         from unittest.mock import Mock, patch
         from PySide6.QtCore import QObject
@@ -192,7 +200,7 @@ class PauseAblauf(unittest.TestCase):
         self.addCleanup(klang_patch.stop)
         f._lauschen_stoppen = lambda: sprueche.append(("stopp", ""))
         f._lauschen_starten = lambda: f.zustand("schlaeft")
-        for n in ("_pause_sprache", "_pause_anzeigen",
+        for n in ("_pause_sprache", "_pause_sicher", "_pause_anzeigen",
                   "_pause_ablauf", "_mikrofon_umschalten",
                   "_pause_beenden", "_tray_links_geklickt", "_gespraech_satz",
                   "_bearbeiten", "_nach_dem_sprechen", "_rueckfrage_offen",

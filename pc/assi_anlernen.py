@@ -185,10 +185,14 @@ class OwwMerkmale:
     def __init__(self):
         import assi_oww as OWW
         from openwakeword.model import Model
+        import assi_modelle as MODELLE
         namen = [OWW._gewaehlt()]
-        OWW.modelle_sichern(namen)
-        self._modell = Model(wakeword_models=namen,
-                             inference_framework="onnx")
+        pfade, extra = MODELLE.weckwort_modell_args(namen[0])
+        if pfade is None:
+            OWW.modelle_sichern(namen)
+            pfade, extra = namen, {}
+        self._modell = Model(wakeword_models=pfade,
+                             inference_framework="onnx", **extra)
 
     def fenster(self, clip):
         """(Fenster (k, FENSTER, 96), Basiswerte (k,)); die ersten

@@ -188,9 +188,9 @@ def verbindung_pruefen(key=None, sender=None, frist=FRIST_PRUEFEN_SEK):
     Gibt (ok, Satz) zurueck. Der Satz nennt nie den Schluessel."""
     key = schluessel() if key is None else (key or "").strip()
     if not key:
-        return False, "Kein Schluessel hinterlegt."
+        return False, "Kein Schlüssel hinterlegt."
     if not re.fullmatch(r"[A-Za-z0-9._~-]+", key):
-        return False, "Der Schluessel hat ein ungueltiges Format."
+        return False, "Der Schlüssel hat ein ungültiges Format."
     anfrage = urllib.request.Request(
         ADRESSE_KONTO, method="GET",
         headers={"Authorization": "Bearer " + key})
@@ -198,7 +198,7 @@ def verbindung_pruefen(key=None, sender=None, frist=FRIST_PRUEFEN_SEK):
         status, _roh = (sender or _senden_standard)(anfrage, frist)
     except urllib.error.HTTPError as fehler:
         if fehler.code in (401, 403):
-            return False, "Schluessel ungueltig."
+            return False, "Schlüssel ungültig."
         return False, "OpenRouter antwortet mit Fehler %s." % fehler.code
     except Exception as fehler:
         LOG.warning("OpenRouter-Pruefung: %s", _fehler_aus(fehler))
@@ -206,7 +206,7 @@ def verbindung_pruefen(key=None, sender=None, frist=FRIST_PRUEFEN_SEK):
     if status == 200:
         return True, "Verbindung in Ordnung."
     if status in (401, 403):
-        return False, "Schluessel ungueltig."
+        return False, "Schlüssel ungültig."
     return False, "OpenRouter antwortet mit Fehler %s." % status
 
 
@@ -261,7 +261,7 @@ def sprechen(text, sender=None, key=None, frist=FRIST_STIMME_SEK,
     if abs(tempo_wert - 1.0) > 1e-9:
         inhalt["speed"] = tempo_wert
     anfrage = urllib.request.Request(
-        ADRESSE_STIMME, data=json.dumps(inhalt).encode("utf-8"),
+        ADRESSE_STIMME, data=json.dumps(inhalt, ensure_ascii=False).encode("utf-8"),
         method="POST",
         headers={"Content-Type": "application/json",
                  "Authorization": "Bearer " + key})

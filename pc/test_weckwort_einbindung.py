@@ -24,6 +24,8 @@ with patch.object(logging.getLogger("assistenz"), "disabled", True):
 
 class WeckwortEinbindungTest(unittest.TestCase):
     def setUp(self):
+        import testhilfe
+        testhilfe.treffersperre_zuruecksetzen(self)
         ordner = self.enterContext(TemporaryDirectory(dir="."))
         self.einstellungen = Path(ordner) / "einstellungen.json"
         self.modell_pfad = Path(ordner) / "Computer.json"

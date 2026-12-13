@@ -158,9 +158,9 @@ def mikrofon_pruefen():
             if not name:
                 return False, fehlt
             if name.endswith(".monitor"):
-                return False, ("Als Mikrofon ist nur ein Abhoerkanal "
+                return False, ("Als Mikrofon ist nur ein Abhörkanal "
                                "der Lautsprecher eingestellt, kein "
-                               "echtes Mikrofon. Bitte waehle in den "
+                               "echtes Mikrofon. Bitte wähle in den "
                                "Systemeinstellungen ein Mikrofon aus.")
             return True, ""
     try:
@@ -1003,13 +1003,14 @@ class Aufnahme(QThread):
 
     def __init__(self, parent=None, geduld_sek=7.0, quelle="pc",
                  kurz=False, volle_geduld=False, freier_name=False,
-                 kontaktfrage=False):
+                 kontaktfrage=False, vertraulich=False):
         super().__init__(parent)
         # PATCH-MARKE: rueckfrage-ja-17-oktober
         # kurz: Antwort auf eine Rueckfrage (Ja, Nein). Niedrigere
         # Sprachschwelle, keine Mindestsprechdauer bei der Erkennung.
         self.freier_name = freier_name
         self.kontaktfrage = kontaktfrage
+        self.vertraulich = vertraulich
         self.kurz = bool(kurz or freier_name)
         self._rec = sr_lib.Recognizer()
         # PATCH-MARKE aufnahme-stoppen
@@ -1209,5 +1210,8 @@ class Aufnahme(QThread):
         if not text:
             self.leer.emit()
             return
-        log("Verstanden: %s" % text)
+        if self._abbruch:
+            return
+        if not self.vertraulich:
+            log("Verstanden: %s" % text)
         self.fertig.emit(text)

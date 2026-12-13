@@ -888,7 +888,7 @@ def aendern(kennung, titel=None, beginn=None,
     neu_beginn, neu_ganztag = _zeitpunkt(vorhanden, "start")
     name = (vorhanden.get("summary") or "Der Termin").strip()
     if neu_beginn is None:
-        return True, "%s ist geaendert." % name
+        return True, "%s ist geändert." % name
     if neu_ganztag:
         wann = "%s, den ganzen Tag" % _tagwort(neu_beginn)
     else:

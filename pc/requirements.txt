@@ -32,6 +32,9 @@ av==19.0.1
 tokenizers==0.23.3
 huggingface_hub==2.2.0
 PyYAML==6.0.3
+# Handy koppeln (assi_kopplung): ECDH P-256, AES-GCM. Lag schon in der
+# .venv (ueber die Google-Pakete), steht hier jetzt ausdruecklich.
+cryptography==50.0.2
 tqdm==4.70.1
 scipy==1.18.1
 scikit-learn==1.9.1

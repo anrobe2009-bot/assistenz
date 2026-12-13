@@ -259,8 +259,10 @@ class MikrofonEchoTest(unittest.TestCase):
 class UnterbrechenTest(unittest.TestCase):
     """Schwelle waehrend der Ausgabe (Begruendung in assi_oww)."""
 
-    def test_sprechschwelle_ist_ruhe_minus_015(self):
-        self.assertEqual(EINST.sprech_schwelle(0.50), 0.35)
+    def test_sprechschwelle_ist_ruhe_minus_005(self):
+        # Seit dem 10.12.2026 (Selbstausloesung beim Sprechen) gilt
+        # SPRECH_ABZUG = 0.05; test_weckwort_regler prueft denselben Wert.
+        self.assertEqual(EINST.sprech_schwelle(0.50), 0.45)
         self.assertEqual(EINST.sprech_schwelle(0.20), 0.20)
 
     def _faden(self):

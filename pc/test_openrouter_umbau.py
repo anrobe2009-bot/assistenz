@@ -110,6 +110,7 @@ class DenkenTest(unittest.TestCase):
         self.assertEqual(eintrag["schema"], "openai")
 
     def test_anbieter_json_hat_den_eintrag(self):
+        D.alle_anbieter()  # legt die Datei an, falls sie fehlt
         with open(D.ANBIETER_DATEI, encoding="utf-8") as f:
             namen = [e["name"] for e in json.load(f)]
         self.assertIn("OpenRouter Mistral", namen)
@@ -294,10 +295,13 @@ class StimmeTest(unittest.TestCase):
 
     def test_anfrage_modell_stimme_und_tempo(self):
         sender = _Sender(koerper=self.AUDIO)
+        satz = "Die Bäckerin öffnet früh und grüßt."
         with mock.patch.object(O, "_einstellung",
                                return_value={"tempo": 1.25}):
-            O.sprechen("Hallo", sender=sender, key=FALSCHER_SCHLUESSEL)
+            O.sprechen(satz, sender=sender, key=FALSCHER_SCHLUESSEL)
+        self.assertIn(satz.encode("utf-8"), sender.anfrage.data)
         inhalt = json.loads(sender.anfrage.data)
+        self.assertEqual(inhalt["input"], satz)
         self.assertEqual(inhalt["model"], "microsoft/mai-voice-2.1-flash")
         self.assertEqual(inhalt["voice"],
                          "de-DE-Harper:MAI-Voice-2.1-Flash")

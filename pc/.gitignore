@@ -32,3 +32,6 @@ weckwort-modelle/
 weckwort_training/
 weckwort_frei.json
 stimme_cache/
+
+# Wird beim ersten Start angelegt
+anbieter.json

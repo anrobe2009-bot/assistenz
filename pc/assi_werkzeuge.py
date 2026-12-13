@@ -313,9 +313,14 @@ def _nachrichten(eingabe):
 
 anmelden(
     "nachrichten",
-    ("Liefert die aktuellen Meldungen mit Schlagzeile und einem "
-     "kurzen Abriss. Ohne Thema kommen alle vorgehaltenen. Die "
-     "Meldungen liegen bereits bereit und kosten keine Wartezeit."),
+    ("Liefert aktuelle Nachrichten zum Weltgeschehen (Politik, "
+     "Wirtschaft, Sport, Koeln) mit Schlagzeile und kurzem Abriss. "
+     "Ohne Thema kommen alle vorgehaltenen. Die Meldungen liegen "
+     "bereits bereit und kosten keine Wartezeit.\n"
+     "NIEMALS mit dem Namen einer Person als Thema rufen. Sagt "
+     "Der Benutzer Nachricht oder Nachrichten von einer Person (die "
+     "letzte Nachricht von Anna), meint er die E-Mail: Benutze "
+     "dann post_lesen mit dem Feld absender und post_vorlesen."),
     {
         "type": "object",
         "properties": {

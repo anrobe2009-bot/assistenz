@@ -95,7 +95,7 @@ def _nachschlagen(eingabe):
 
     if not treffer:
         return {"daten": {"gefunden": False,
-                          "hinweis": ("Dazu weisst du nichts. Sag das "
+                          "hinweis": ("Dazu weißt du nichts. Sag das "
                                       "offen, statt etwas zu "
                                       "erfinden.")},
                 "anzeige": None}

@@ -163,19 +163,41 @@ class _Stripper(HTMLParser):
     Absaetze bleiben Absaetze, Listen bekommen Striche, Links werden mit
     ihrer Adresse in Klammern angehaengt."""
 
-    SKIP = {"script", "style", "head", "title", "meta", "link", "noscript"}
+    # meta und link haben kein Ende-Tag: Sie duerfen den Zaehler nicht
+    # erhoehen, sonst bleibt er haengen und der ganze Text faellt weg.
+    SKIP = {"script", "style", "head", "title", "noscript"}
+    LEER = {"meta", "link", "br", "hr", "img", "input", "wbr", "col",
+            "area", "base", "source", "embed"}
     UMBRUCH = {"br", "p", "div", "tr", "li", "h1", "h2", "h3", "h4", "h5",
                "h6", "blockquote", "section", "article", "header", "footer",
                "table", "ul", "ol", "hr", "form", "pre"}
 
-    def __init__(self):
+    def __init__(self, zitat_weg=False):
         super().__init__(convert_charrefs=True)
         self.out = []
         self.skip = 0
         self.href = None
         self.linktext = []
+        self.zitat_weg = zitat_weg
+        self.zitat = 0      # Tiefe innerhalb eines Zitatblocks
+
+    def _zitat_start(self, tag, attrs):
+        if tag == "blockquote":
+            return True
+        klasse = (dict(attrs).get("class") or "").lower()
+        return tag == "div" and "gmail_quote" in klasse
 
     def handle_starttag(self, tag, attrs):
+        if self.zitat_weg:
+            if self.zitat:
+                if tag not in self.LEER:
+                    self.zitat += 1
+                return
+            if self._zitat_start(tag, attrs):
+                self.zitat = 1
+                return
+        if tag in self.LEER and tag in ("meta", "link"):
+            return
         if tag in self.SKIP:
             self.skip += 1
             return
@@ -193,10 +215,18 @@ class _Stripper(HTMLParser):
             self.out.append("\n")
 
     def handle_startendtag(self, tag, attrs):
+        if self.zitat:
+            return
         if tag == "br" and not self.skip:
             self.out.append("\n")
 
     def handle_endtag(self, tag):
+        if self.zitat:
+            if tag not in self.LEER:
+                self.zitat -= 1
+                if not self.zitat:
+                    self.out.append("\n")
+            return
         if tag in self.SKIP:
             if self.skip:
                 self.skip -= 1
@@ -222,7 +252,7 @@ class _Stripper(HTMLParser):
             self.out.append("\n")
 
     def handle_data(self, data):
-        if self.skip:
+        if self.skip or self.zitat:
             return
         # HTML wertet jede Folge von Leerraum - auch Zeilenumbrueche im
         # Quelltext - als ein einzelnes Leerzeichen. Echte Absaetze
@@ -243,12 +273,17 @@ class _Stripper(HTMLParser):
         return t.strip()
 
 
-def strip_html(html_text):
-    p = _Stripper()
+def strip_html(html_text, zitat_weg=False):
+    """HTML zu Text. Mit zitat_weg fallen gmail_quote und blockquote
+    heraus; bliebe dann nichts uebrig, gilt der ungekuerzte Text."""
+    p = _Stripper(zitat_weg=zitat_weg)
     try:
         p.feed(html_text)
         p.close()
-        return p.text()
+        ergebnis = p.text()
+        if zitat_weg and not ergebnis:
+            return strip_html(html_text)
+        return ergebnis
     except Exception as e:
         log.error(f"strip_html: {e}")
         roh = re.sub(r"<[^>]+>", " ", html_text)

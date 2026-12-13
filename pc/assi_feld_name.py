@@ -146,11 +146,11 @@ class FeldName(FELD.Feld):
 
         self.feld_person = self.text_feld()
         self.zeile("Vollst\u00e4ndiger Name", self.feld_person,
-                   "Der Name, den die Leitstelle im Notruf hoert.")
+                   "Der Name, den die Leitstelle im Notruf hört.")
 
         self.feld_strasse = self.text_feld()
         self.zeile("Stra\u00dfe und Hausnummer", self.feld_strasse,
-                   "Wohin der Rettungswagen faehrt.")
+                   "Wohin der Rettungswagen fährt.")
 
         self.feld_ort = self.text_feld()
         self.zeile("Postleitzahl und Ort", self.feld_ort,
@@ -158,7 +158,7 @@ class FeldName(FELD.Feld):
 
         self.feld_hinweise = self.text_feld()
         self.zeile("Hinweise (freiwillig)", self.feld_hinweise,
-                   "Ein kurzer Satz fuer die Leitstelle, zum Beispiel "
+                   "Ein kurzer Satz für die Leitstelle, zum Beispiel "
                    "ein Hinweis auf Blindheit. Er steht nur in der "
                    "Ansage, wenn hier etwas eingetragen ist.")
 
@@ -168,8 +168,8 @@ class FeldName(FELD.Feld):
         self.hinweis_kette = QLabel(
             "Zuerst wird Platz 1 angerufen, dann Platz 2 und so weiter, "
             "zum Schluss 112 oder 110. Ein Kontakt stoppt die Kette mit "
-            "der Taste 1. Ohne Eintraege wird sofort 112 oder 110 "
-            "gewaehlt.", self._traeger)
+            "der Taste 1. Ohne Einträge wird sofort 112 oder 110 "
+            "gewählt.", self._traeger)
         self.hinweis_kette.setFocusPolicy(Qt.NoFocus)
         self.hinweis_kette.setWordWrap(True)
         self.inhalt.addWidget(self.hinweis_kette)
@@ -178,7 +178,7 @@ class FeldName(FELD.Feld):
         for platz in range(1, KONTAKT_PLAETZE + 1):
             name = self.text_feld()
             self.zeile("Notfallkontakt %d, Name" % platz, name,
-                       "Wie der Kontakt heisst. Platz %d in der Reihenfolge."
+                       "Wie der Kontakt heißt. Platz %d in der Reihenfolge."
                        % platz)
             nummer = self.text_feld()
             self.zeile("Notfallkontakt %d, Nummer" % platz, nummer,
@@ -186,7 +186,7 @@ class FeldName(FELD.Feld):
                        "Platz %d an der Reihe ist." % platz)
             klingel = self.auswahl([w for _, w in KLINGEL_STUFEN])
             self.zeile("Notfallkontakt %d, Klingelzeit" % platz, klingel,
-                       "So lange klingelt es, bevor der naechste "
+                       "So lange klingelt es, bevor der nächste "
                        "Kontakt an die Reihe kommt.")
             self.kontakt_felder.append((name, nummer, klingel))
 
@@ -221,17 +221,17 @@ class FeldName(FELD.Feld):
         self.feld_testnummer = self.text_feld()
         self.zeile("Testnummer", self.feld_testnummer,
                    "Deine eigene Nummer, zum Beispiel das Handy. Ohne "
-                   "gueltige Testnummer bricht ein Testnotruf vor der "
+                   "gültige Testnummer bricht ein Testnotruf vor der "
                    "Wahl ab. 110 und 112 sind hier nicht erlaubt.")
 
         self.abstand(2)
-        self.ueberschrift("Rueckmeldung")
+        self.ueberschrift("Rückmeldung")
 
         self.feld_anzeige_art = self.auswahl(
             [t for _, t in ANZEIGE_ARTEN_TEXT])
         self.zeile("Anzeige bei Zustand", self.feld_anzeige_art,
                    "Die Welle in der Bildschirmmitte zeigt gelb beim "
-                   "Zuhoeren, tuerkis beim Nachdenken und orange beim "
+                   "Zuhören, türkis beim Nachdenken und orange beim "
                    "Sprechen. Der Rahmen am Bildschirmrand zeigt "
                    "dieselben Zustaende in Farbe, auch einen Fehler.")
 
@@ -241,27 +241,27 @@ class FeldName(FELD.Feld):
                    "Wie breit der Rahmen ist.")
 
         self.feld_grossanzeige = self.kaestchen(
-            "Grosse Anzeige bei Timern", True,
-            "Eine grosse Tafel in der Bildschirmmitte zeigt die "
-            "Restzeit eines Timers. Ein Klick oder Escape schliesst sie.")
+            "Große Anzeige bei Timern", True,
+            "Eine große Tafel in der Bildschirmmitte zeigt die "
+            "Restzeit eines Timers. Ein Klick oder Escape schließt sie.")
 
         self.feld_grossanzeige_anrufe = self.kaestchen(
-            "Grosse Anzeige bei Anrufen", False,
-            "Zeigt auch Anrufe als grosse Tafel. Aus ist besser: "
-            "Das Gespraech steht im Assistenzfenster mit dem "
-            "grossen roten Auflegen-Knopf.")
+            "Große Anzeige bei Anrufen", False,
+            "Zeigt auch Anrufe als große Tafel. Aus ist besser: "
+            "Das Gespräch steht im Assistenzfenster mit dem "
+            "großen roten Auflegen-Knopf.")
 
         self.feld_schaubilder = self.kaestchen(
-            "Wetter-Schaubild fuer vierzehn Tage", True,
-            "Bei einer Frage nach dem Wetter fuer vierzehn Tage "
-            "oder zwei Wochen erscheint zusaetzlich ein grosses "
-            "bildschirmfuellendes Schaubild.")
+            "Wetter-Schaubild für vierzehn Tage", True,
+            "Bei einer Frage nach dem Wetter für vierzehn Tage "
+            "oder zwei Wochen erscheint zusätzlich ein großes "
+            "bildschirmfüllendes Schaubild.")
 
         self.feld_nachfrage = self.auswahl(
             [wort for _, wort in NACHFRAGE_STUFEN])
         self.zeile("Nachfrage-Fenster", self.feld_nachfrage,
                    "Wie lange nach einer Antwort noch ohne Weckwort "
-                   "zugehoert wird. Null schaltet das Fenster ab.")
+                   "zugehört wird. Null schaltet das Fenster ab.")
 
         self.feld_nachfrage_ton = self.kaestchen(
             "Leiser Ton am Ende des Nachfrage-Fensters", True,
@@ -274,14 +274,14 @@ class FeldName(FELD.Feld):
             "bevor der Satz erkannt ist.")
 
         self.feld_verstanden_signal = self.kaestchen(
-            "Verstanden-Signal vor Auftraegen", True,
+            "Verstanden-Signal vor Aufträgen", True,
             "Ein kurzes Wort wie Mach ich, sobald ein Auftrag "
-            "erkannt ist und bevor er ausgefuehrt wird.")
+            "erkannt ist und bevor er ausgeführt wird.")
 
         self.feld_helfernamen = self.kaestchen(
             "Helfernamen ansagen", False,
-            "Ob interne Namen wie Michael oder Helga beilaeufig "
-            "fallen duerfen, etwa Michael kuemmert sich darum. "
+            "Ob interne Namen wie Michael oder Helga beiläufig "
+            "fallen dürfen, etwa Michael kümmert sich darum. "
             "Aus: es kommt nur das Verstanden-Signal, ganz ohne "
             "Namen.")
 
@@ -573,7 +573,7 @@ class FeldName(FELD.Feld):
                    self.feld_strasse.text().strip(),
                    self.feld_ort.text().strip()))
         elif self.warnung.text():
-            teile.append("Die Notrufdaten sind unvollstaendig.")
+            teile.append("Die Notrufdaten sind unvollständig.")
 
         # PATCH-MARKE: notruf-kette-08-dezember
         if kontakte:

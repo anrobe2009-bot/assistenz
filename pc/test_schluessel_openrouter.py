@@ -96,7 +96,7 @@ class PruefenTest(unittest.TestCase):
             raise urllib.error.HTTPError("u", 401, "x", {}, None)
         ok, satz = O.verbindung_pruefen(KEY, sender=sender)
         self.assertFalse(ok)
-        self.assertIn("ungueltig", satz)
+        self.assertIn("ungültig", satz)
         self.assertNotIn(KEY, satz)
 
     def test_kein_netz(self):

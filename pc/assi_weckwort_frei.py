@@ -48,10 +48,17 @@ PIPELINE = {
 def _sitzungen():
     import onnxruntime as ort
 
-    paket = find_spec("openwakeword")
-    if paket is None:
-        raise RuntimeError("Das installierte openWakeWord-Paket wurde nicht gefunden.")
-    ordner = Path(paket.origin).parent / "resources" / "models"
+    import assi_modelle as MODELLE
+
+    # Erst der geprüfte Paketordner, dann der Cache von openWakeWord.
+    paketordner = MODELLE.weckwort_paket()
+    if paketordner is not None:
+        ordner = Path(paketordner)
+    else:
+        paket = find_spec("openwakeword")
+        if paket is None:
+            raise RuntimeError("Das installierte openWakeWord-Paket wurde nicht gefunden.")
+        ordner = Path(paket.origin).parent / "resources" / "models"
     optionen = ort.SessionOptions()
     optionen.intra_op_num_threads = 1
     optionen.inter_op_num_threads = 1

@@ -97,7 +97,7 @@ class Zurueck(QAbstractButton):
         self.setCursor(Qt.PointingHandCursor)
         self.setAccessibleName("Zurück")
         self.setAccessibleDescription(
-            "Schliesst die Einstellungen und zeigt wieder das "
+            "Schließt die Einstellungen und zeigt wieder das "
             "Dashboard.")
         self.faktor = 1.0
         self.setze_faktor(1.0)
@@ -371,6 +371,16 @@ class Einstellungsflaeche(QWidget):
         self.titel.setFocusPolicy(Qt.NoFocus)
         self.titel.setWordWrap(True)
 
+        self.knopf_koppeln = Eintrag(
+            "e_nachrichten", "Handy koppeln",
+            "Startet die Kopplung mit dem Handy.", parent=self)
+        self.knopf_koppeln.setFocusPolicy(Qt.StrongFocus)
+        self.knopf_koppeln.vorlesen.connect(self.vorlesen.emit)
+
+        self.lbl_handy_status = QLabel(self)
+        self.lbl_handy_status.setTextFormat(Qt.PlainText)
+        self.lbl_handy_status.setWordWrap(True)
+
         self.rollen = QScrollArea(self)
         self.rollen.setWidgetResizable(False)
         self.rollen.setFrameShape(QFrame.NoFrame)
@@ -427,6 +437,7 @@ class Einstellungsflaeche(QWidget):
         """Nach einem Wechsel der Darstellung alles neu einfaerben."""
         self._stand = None
         self._schrift_setzen(self.faktor())
+        self.knopf_koppeln.update()
         for e in self.kacheln.values():
             e.update()
         for feld in self._schweber:
@@ -455,6 +466,9 @@ class Einstellungsflaeche(QWidget):
         self.titel.setStyleSheet(
             "QLabel { color: %s; background: transparent; }"
             % farben["text"])
+        status_font = QFont("Segoe UI")
+        status_font.setPixelSize(MASS.px(NAME_PX, faktor))
+        self.lbl_handy_status.setFont(status_font)
         breit = MASS.px(16, faktor)
         self.rollen.setStyleSheet(
             "QScrollArea { background: transparent; border: none; }"
@@ -596,12 +610,11 @@ class Einstellungsflaeche(QWidget):
                         melden=not self._schmal, fokus=True)
 
     def _tab_folge(self):
-        """Tab: gewaehlter Eintrag, dann der Inhalt von oben nach unten,
-        dann der Pfeil zurueck. Umschalt+Tab gilt umgekehrt."""
+        """Tab: Kopplung, gewaehlter Eintrag, Inhalt, Pfeil zurueck."""
         aktiv = self.kacheln.get(self._aktiv)
         if aktiv is None:
             return
-        kette = [aktiv]
+        kette = [self.knopf_koppeln, aktiv]
         if self._inhalt is not None and self._inhalt.isVisibleTo(self):
             kette += self._fokussierbare(self._inhalt)
         kette.append(self.knopf_zurueck)
@@ -617,9 +630,28 @@ class Einstellungsflaeche(QWidget):
                 p = w.mapTo(feld, QPoint(0, 0))
                 liste.append((p.y(), p.x(), w))
         liste.sort(key=lambda t: (t[0], t[1]))
-        return [w for _y, _x, w in liste]
+        ergebnis = [w for _y, _x, w in liste]
+        # Das Statusfeld steht ausdruecklich zuletzt im Feld, nach
+        # Zurueck und Speichern.
+        status = getattr(feld, "status", None)
+        if status in ergebnis:
+            ergebnis.remove(status)
+            ergebnis.append(status)
+        return ergebnis
+
+    def inhalt(self):
+        """Das gerade offene Bereichsfeld (oder None)."""
+        feld = self._inhalt
+        if feld is not None and feld.isVisibleTo(self):
+            return feld
+        return None
 
     # ------------------------------------------------ Legen
+
+    def handy_status_setzen(self, text):
+        self.lbl_handy_status.setText(text)
+        self.lbl_handy_status.setAccessibleName(text)
+        self._legen()
 
     def resizeEvent(self, ereignis):
         super().resizeEvent(ereignis)
@@ -631,7 +663,8 @@ class Einstellungsflaeche(QWidget):
     def _leiste_breite(self, f, gesamt):
         """Breite der Leiste: etwa 30 Prozent, mindestens so breit wie
         der laengste Name samt Rand (aus der Schrift)."""
-        namen = max(e.breite_fuer_name() for e in self.kacheln.values())
+        namen = max(self.knopf_koppeln.breite_fuer_name(),
+                    *(e.breite_fuer_name() for e in self.kacheln.values()))
         scrollbreite = self.rollen.verticalScrollBar().sizeHint().width()
         return max(int(gesamt * LEISTE_ANTEIL), namen + scrollbreite)
 
@@ -672,12 +705,27 @@ class Einstellungsflaeche(QWidget):
 
         # --- Leiste
         self.rollen.setVisible(zeige_liste)
+        self.knopf_koppeln.setVisible(zeige_liste)
+        status = self.lbl_handy_status
+        status.setVisible(zeige_liste and bool(status.text()))
         if zeige_liste:
             sb = (koerper_b if self._schmal
                   else self._leiste_breite(f, koerper_b))
-            self.rollen.setGeometry(koerper_x, koerper_y, sb, koerper_h)
             balken_breit = self.rollen.verticalScrollBar().sizeHint().width()
             inhalt_b = max(1, sb - balken_breit)
+            self.knopf_koppeln.faktor = f
+            self.knopf_koppeln.mit_satz = self._schmal
+            koppel_h = self.knopf_koppeln.hoehe_fuer(inhalt_b)
+            self.knopf_koppeln.setGeometry(
+                koerper_x, koerper_y, inhalt_b, koppel_h)
+            listenabstand = koppel_h + luecke
+            if status.text():
+                status_h = status.heightForWidth(inhalt_b)
+                status.setGeometry(koerper_x, koerper_y + listenabstand,
+                                   inhalt_b, status_h)
+                listenabstand += status_h + luecke
+            self.rollen.setGeometry(koerper_x, koerper_y + listenabstand,
+                                    sb, max(1, koerper_h - listenabstand))
             for e in self.kacheln.values():
                 e.faktor = f
                 e.mit_satz = self._schmal

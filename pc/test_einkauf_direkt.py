@@ -14,6 +14,8 @@ import assi_einkauf as E
 
 class DirekterEinkaufTest(unittest.TestCase):
     def setUp(self):
+        import testhilfe
+        testhilfe.logger_aktiv(self)
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.daten = os.path.join(self.temp.name, "daten")
@@ -27,6 +29,10 @@ class DirekterEinkaufTest(unittest.TestCase):
             os.path.join(self.temp.name, "einstellungen.json"))
         einstellungen.start()
         self.addCleanup(einstellungen.stop)
+        # Bestehende Installation: Kopplung an HAUSGEMACHT ist zugestimmt.
+        with open(E.EINSTELLUNGEN.EINSTELLUNGEN_DATEI, "w",
+                  encoding="utf-8") as datei:
+            json.dump({"einkauf": {"hausgemacht": "ja"}}, datei)
         datenordner = mock.patch.object(
             E.assi_plattform, "datenordner", return_value=self.daten)
         datenordner.start()
@@ -37,7 +43,8 @@ class DirekterEinkaufTest(unittest.TestCase):
 
     def _autostart_einschalten(self):
         E.EINSTELLUNGEN.speichere_einstellungen(
-            {"freigaben": {"hausgemacht_autostart": True}})
+            {"freigaben": {"hausgemacht_autostart": True},
+             "einkauf": {"hausgemacht": "ja"}})
 
     def test_autostart_wartet_auf_eingang_und_dateiantwort(self):
         self._autostart_einschalten()

@@ -27,8 +27,8 @@ Unter Windows legt man die `.venv` ebenso an und startet mit `assistenz.bat`. Di
 
 Beim ersten Start legt die Assistenz ihre Einstellungen mit Standardwerten selbst an. Name, Anrede, Wohnort, Ortsvorwahl und Notrufdaten sind zunächst leer und werden in den Einstellungen eingetragen. Persönliche Daten stehen nirgends im Quelltext; die Dateien mit Nutzerdaten (`einstellungen.json`, `gedaechtnis.json`, `telefonbuch.json` und weitere) liegen nur lokal und stehen in `.gitignore`.
 
-- **Weckwort-Modelle** sind nicht Teil dieses Repositorys. Das Standard-Weckwort „Alexa“ stammt aus openWakeWord und steht unter CC BY-NC-SA 4.0 (nicht kommerziell). Das Programm lädt die Modelle über openWakeWord beim Start herunter, wenn sie fehlen.
-- **Whisper-Modell** für die Spracherkennung: Die Vorgabe ist `small`; es wird von faster-whisper beim ersten Start aus dem Netz geladen.
+- **Weckwort-Modelle** sind nicht Teil dieses Repositorys. Das Standard-Weckwort „Alexa“ stammt aus openWakeWord und steht unter CC BY-NC-SA 4.0 (nicht kommerziell). Im Windows-Paket liegen sie fest im Ordner `modelle/openwakeword/` neben der `Assistenz.exe` (Alexa, Hey Jarvis, Hey Mycroft, Hey Rhasspy und die zwei Hilfsmodelle). Größe und SHA-256 werden bei jedem Start gegen `modelle/PRUEFSUMMEN.txt` geprüft; fehlt ein Modell oder ist es beschädigt, sagt die Assistenz „Ein Weckwort-Modell fehlt. Bitte Assistenz neu installieren.“ (oder „…beschädigt…“) und schreibt es ins Log. Das Paket lädt nie nach. Beim Betrieb aus dem Quelltext (Linux) lädt das Programm die Modelle über openWakeWord beim Start herunter, wenn sie fehlen.
+- **Whisper-Modell** für die Spracherkennung: Die Vorgabe ist `small`. Im Windows-Paket liegt es fest im Ordner `modelle/faster-whisper-small/` neben der `Assistenz.exe` (Größe und SHA-256 werden bei jedem Start gegen `modelle/PRUEFSUMMEN.txt` geprüft; fehlt es, sagt die Assistenz das laut an). Beim Betrieb aus dem Quelltext (Linux) lädt faster-whisper es beim ersten Start in den Cache `~/.cache/huggingface/hub`.
 
 ## Autostart (Linux)
 
@@ -63,9 +63,9 @@ Statt der Handarbeit oben legt `./installieren.sh [Zielordner]` die Assistenz im
 
 ## Hinweis zum Weckwort
 
-Das Weckwort-Modell „Alexa“ (openWakeWord) ist nicht Teil dieses Pakets. Nach Angabe seiner Quelle steht es unter CC BY-NC-SA, das heißt: nur nichtkommerzielle Nutzung. Bitte lies die Lizenz des Modells, bevor du es benutzt oder weitergibst.
+Die Weckwort-Modelle (openWakeWord: Alexa, Hey Jarvis, Hey Mycroft, Hey Rhasspy) stehen nach Angabe ihrer Quelle unter [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): nur nichtkommerziell, mit Namensnennung und unter gleichen Bedingungen. Sie sind nicht Teil des Quelltext-Repositorys, liegen aber im Windows-Paket. Die Assistenz wird kostenlos weitergegeben. **Eine kommerzielle Weiterverwendung der Modelle, auch als Teil dieses Pakets, ist nicht erlaubt.** Die GPLv3 der Assistenz gilt für den Programmcode, nicht für die Modelle. Einzelheiten stehen in [DRITTLIZENZEN.md](DRITTLIZENZEN.md).
 
 
 ## Windows testen: Tester gesucht
 
-Es gibt ein Windows-Paket (`assistenz-windows-1.3.0-ungetestet.zip` im Release v1.3.0). Es wurde automatisch bei GitHub gebaut und ist auf einem echten Windows-Rechner noch nicht ausprobiert. Wer Windows hat und testen mag: Ordner entpacken, `Assistenz.exe` starten, dann bitte als Issue im Repository berichten, was geht und was nicht. Das Weckwort-Modell ist nicht enthalten. Wir suchen ausdrücklich jemanden, der die Windows-Fassung testet.
+Es gibt ein Windows-Paket (`assistenz-windows-1.3.10-ungetestet.zip` im Release v1.3.10). Es wurde automatisch bei GitHub gebaut und ist auf einem echten Windows-Rechner noch nicht ausprobiert. Wer Windows hat und testen mag: Ordner entpacken, `Assistenz.exe` starten, dann bitte als Issue im Repository berichten, was geht und was nicht. Die Weckwort-Modelle (nur nichtkommerziell, siehe „Hinweis zum Weckwort“) liegen im Paket, beim ersten Start wird nichts nachgeladen. Für NVDA und reine Tastaturbedienung gebaut, ein Test mit NVDA steht noch aus, Rückmeldungen sind willkommen. Wir suchen ausdrücklich jemanden, der die Windows-Fassung testet.

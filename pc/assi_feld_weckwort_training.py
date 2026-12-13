@@ -7,6 +7,10 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QHBoxLayout, QLabel,
                                QLineEdit, QMessageBox, QProgressBar,
                                QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
+import assi_ansage as ANSAGE
+import assi_farben as FARBEN
+import assi_masstab as MASS
+import assi_statusfeld as STATUSFELD
 import assi_weckwort_training as T
 
 _log = logging.getLogger("assistenz.feld_weckwort_training")
@@ -25,35 +29,60 @@ TEST_HINTERGRUND = ("Jetzt folgen zwanzig Sekunden für mögliche Fehlalarme. "
                     "Rede normal oder lass es ruhig sein, ohne dein Weckwort zu sagen. "
                     "Nach dem Ton.")
 
-STIL = """
+def stil(faktor=1.0):
+    """Das Stylesheet aus dem Farbschema (assi_farben) und dem
+    Fensterfaktor (assi_masstab). Keine festen Farben, keine festen
+    Pixelgroessen ausser Linien."""
+    f = FARBEN.schema()
+    px = MASS.px(MASS.TEXT_PX * 0.8, faktor)
+    hoch = MASS.px(36, faktor)
+    pad = MASS.px(8, faktor)
+    werte = {
+        "fenster": f["fenster"], "flaeche": f["flaeche"],
+        "text": f["text"], "feld": f["feld"], "feld_rand": f["feld_rand"],
+        "rand": f["rand"], "fokus": f["fokus"], "hover": f["hover"],
+        "aus": f["aus"], "px": px, "hoch": hoch, "pad": pad,
+        "gewaehlt": f["fokus"],
+        "wahl_text": f["gewaehlt_text"], "pegel": f["pegel"]["gruen"],
+        "pegel_grund": f["pegel_grund"],
+        "dicke": max(3, int(f["fokus_dicke"] * faktor)),
+    }
+    return """
 QDialog, QWidget#weckwortInhalt {
-    background: #f7f9fc; color: #182638; font-size: 16px;
+    background: %(fenster)s; color: %(text)s; font-size: %(px)dpx;
 }
-QLabel { background: transparent; color: #182638; font-size: 16px; }
-QLabel#weckwortStatus { font-weight: bold; }
+QLabel { background: transparent; color: %(text)s; font-size: %(px)dpx; }
+QPlainTextEdit#weckwortStatus {
+    background: %(feld)s; color: %(text)s; font-size: %(px)dpx;
+    border: 2px solid %(feld_rand)s; font-weight: bold;
+}
+QPlainTextEdit#weckwortStatus:focus { border: %(dicke)dpx solid %(fokus)s; }
 QPushButton, QLineEdit, QComboBox {
-    background: #fff; color: #182638; font-size: 16px;
-    min-height: 36px; padding: 4px 10px;
-    border: 2px solid #71829a; border-radius: 6px;
+    background: %(feld)s; color: %(text)s; font-size: %(px)dpx;
+    min-height: %(hoch)dpx; padding: %(pad)dpx;
+    border: 2px solid %(feld_rand)s;
 }
-QPushButton:hover { background: #e4effe; }
+QPushButton:hover { background: %(hover)s; }
 QPushButton:focus, QLineEdit:focus, QComboBox:focus {
-    border: 2px solid #1457a6; background: #eef5ff;
+    border: %(dicke)dpx solid %(fokus)s;
 }
-QPushButton:disabled, QComboBox:disabled { background: #e7ebf1; color: #49596c; }
+QPushButton:disabled, QComboBox:disabled {
+    background: %(flaeche)s; color: %(aus)s;
+}
 QComboBox QAbstractItemView {
-    background: #fff; color: #182638; selection-background-color: #1457a6;
-    selection-color: #fff;
+    background: %(feld)s; color: %(text)s;
+    selection-background-color: %(gewaehlt)s; selection-color: %(wahl_text)s;
 }
-QPushButton#weckwortUebernehmen { background: #d7ecdf; }
-QPushButton#weckwortUebernehmen:disabled { background: #e7ebf1; }
-QScrollArea { border: none; background: #f7f9fc; }
+QPushButton#weckwortUebernehmen { border: 3px solid %(gewaehlt)s; }
+QScrollArea { border: none; background: %(fenster)s; }
 QProgressBar {
-    min-height: 22px; background: #fff; color: #182638; text-align: center;
-    border: 1px solid #71829a; border-radius: 4px;
+    min-height: %(hoch)dpx; background: %(pegel_grund)s; color: %(text)s;
+    text-align: center; border: 1px solid %(feld_rand)s;
 }
-QProgressBar::chunk { background: #8fbcea; }
-"""
+QProgressBar::chunk { background: %(pegel)s; }
+""" % werte
+
+
 
 
 def trainingssperre(pfad):
@@ -132,8 +161,12 @@ class Trainingsdialog(QDialog):
         self._schliessen = False
         self.setWindowTitle(TITEL)
         self.setAccessibleName(TITEL)
-        self.setStyleSheet(STIL)
-        self.resize(665, 700)
+        faktor = MASS.faktor_von(parent) if parent is not None else 1.0
+        self.setStyleSheet(stil(faktor))
+        # Groesse aus der Schrift, nicht aus Pixelzahlen.
+        metrik = self.fontMetrics()
+        self.resize(metrik.averageCharWidth() * 80,
+                    metrik.lineSpacing() * 38)
 
         aussen = QVBoxLayout(self)
         self.rollen = QScrollArea(self)
@@ -186,9 +219,15 @@ class Trainingsdialog(QDialog):
         self._label(form, "Die Aufnahmen und die letzte Auslösung des eigenen "
                           "Weckworts werden lokal gespeichert.")
 
-        self.status = self._label(aussen, "")
+        # Fokussierbares, schreibgeschuetztes Statusfeld (Name "Status"):
+        # die letzte Meldung zum Nachlesen, auch ohne Ton.
+        self.status = STATUSFELD.Statusfeld(self, zeilen=3)
         self.status.setObjectName("weckwortStatus")
-        self.status.setAccessibleDescription("Aktueller Trainingsstatus")
+        self.status.setAccessibleDescription(
+            "Die letzte Meldung des Trainings. Mit den Pfeiltasten "
+            "lesbar.")
+        self.status.verbinden()
+        aussen.addWidget(self.status)
         self.pegel = QProgressBar()
         self.pegel.setFormat("Mikrofonpegel %p %")
         self.pegel.setAccessibleName("Mikrofonpegel in Prozent")
@@ -201,6 +240,12 @@ class Trainingsdialog(QDialog):
         self.abbrechen = self._knopf(unten, "Vorgang abbrechen", self._abbrechen)
         self.schliessen = self._knopf(unten, "Schließen", self.reject)
         aussen.addLayout(unten)
+
+        # Ausdrueckliche Tab-Reihenfolge: Schritte, Status, Abbrechen,
+        # Schliessen.
+        QDialog.setTabOrder(self.alexa, self.status)
+        QDialog.setTabOrder(self.status, self.abbrechen)
+        QDialog.setTabOrder(self.abbrechen, self.schliessen)
 
         self._rufliste()
         self.pegel.hide()
@@ -331,7 +376,9 @@ class Trainingsdialog(QDialog):
         self.status.setText(text)
         self._weiter = danach or (lambda: self._fokus_setzen(fokus))
         self._anzeigen()
-        self.stimme.sprich(text)
+        # Zentral: NVDA zuerst, sonst die eigene Stimme; die Meldung
+        # steht ausserdem im Statusfeld.
+        ANSAGE.sage(text, self.stimme)
 
     def _verklungen(self):
         weiter, self._weiter = self._weiter, None

@@ -34,8 +34,8 @@ mitumgezogen.
 
 import re
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QHBoxLayout, QWidget
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
 
 import assi_einstellungsfeld as FELD
 import assi_mail as POST
@@ -124,6 +124,12 @@ class FeldPost(FELD.Feld):
 
     NAME = "Postfach"
 
+    # PATCH-MARKE: handy-koppeln-11-dezember
+    # Der Knopf "Handy koppeln" und die Antwort auf den Code gehen nach
+    # oben; der Assistent fuehrt die Kopplung (assi_kopplung).
+    koppeln_angefordert = Signal()
+    koppeln_antwort = Signal(bool)
+
     def __init__(self, farbe, parent=None):
         # PATCH-MARKE: farben-aus-schema-17-oktober
         # Schluessel, Wort, Farbe, Eltern - wie bei allen Feldern. Hier
@@ -147,6 +153,75 @@ class FeldPost(FELD.Feld):
         self.knopf_neu = self.knopf("Postfach hinzufügen", "neu",
                                     anhaengen=True)
         self.knopf_neu.clicked.connect(self._neues)
+
+        self._koppeln_bauen()
+
+    def _koppeln_bauen(self):
+        """Handy koppeln: ein Knopf, darunter Code und Ja/Nein, die
+        nur waehrend der Frage sichtbar sind."""
+        luecke = self.abstand(1)
+        kopf = self.ueberschrift("Handy")
+        self.knopf_koppeln = self.knopf("Handy koppeln", "neu",
+                                        anhaengen=True)
+        self.knopf_koppeln.beschriften(
+            "Verbindet das Handy automatisch über das Heim-WLAN, ohne "
+            "Code und ohne Bedienung am Handy. Die App muss am Handy "
+            "laufen. Danach gleicht der PC Einstellungen und Kontakte "
+            "ab.")
+        self.knopf_koppeln.clicked.connect(self.koppeln_angefordert.emit)
+
+        self.koppel_code = QLabel("", self._traeger)
+        self.koppel_code.setObjectName("zwischen")
+        self.koppel_code.setWordWrap(True)
+        self.koppel_code.setFocusPolicy(Qt.StrongFocus)
+        self.koppel_code.hide()
+        self.inhalt.addWidget(self.koppel_code)
+
+        self.koppel_reihe = QWidget(self._traeger)
+        quer = QHBoxLayout(self.koppel_reihe)
+        quer.setContentsMargins(0, 0, 0, 0)
+        self.koppel_ja = self.knopf("Ja", "speichern")
+        self.koppel_ja.beschriften("Der Code stimmt, Postfächer senden.")
+        self.koppel_nein = self.knopf("Nein", "zurueck")
+        self.koppel_nein.beschriften("Der Code stimmt nicht, abbrechen.")
+        for stueck in (self.koppel_ja, self.koppel_nein):
+            stueck.setParent(self.koppel_reihe)
+            quer.addWidget(stueck, 0, Qt.AlignLeft)
+        quer.addStretch(1)
+        self.koppel_ja.clicked.connect(
+            lambda _geklickt=False: self.koppeln_antwort.emit(True))
+        self.koppel_nein.clicked.connect(
+            lambda _geklickt=False: self.koppeln_antwort.emit(False))
+        self.koppel_reihe.hide()
+        self.inhalt.addWidget(self.koppel_reihe)
+        self._koppel_teile = [luecke, kopf, self.knopf_koppeln,
+                              self.koppel_code, self.koppel_reihe]
+        self.skalieren(self.faktor)
+
+    def skalieren(self, faktor):
+        super().skalieren(faktor)
+        if hasattr(self, "koppel_reihe"):
+            for knopf in (self.koppel_ja, self.koppel_nein):
+                knopf.setMinimumSize(max(56, knopf.minimumWidth()),
+                                     max(56, knopf.minimumHeight()))
+            self.koppel_code.setStyleSheet(
+                "font-size: %dpx;" % max(32, round(32 * self.faktor)))
+
+    def koppeln_frage(self, code):
+        """Zeigt den Code gross mit Ja und Nein. Leer: wieder weg."""
+        if not code:
+            self.koppel_code.clear()
+            self.koppel_code.setAccessibleName("")
+            self.koppel_code.hide()
+            self.koppel_reihe.hide()
+            return
+        text = " ".join(str(code))
+        self.koppel_code.setText(text)
+        self.koppel_code.setAccessibleName("Vergleichscode " + text)
+        self.koppel_code.show()
+        self.koppel_reihe.show()
+        self.koppel_ja.setFocus(Qt.OtherFocusReason)
+        self.rollen.ensureWidgetVisible(self.koppel_reihe)
 
     def _block(self, daten=None):
         """Ein Konto als Zeilenfolge."""
@@ -193,10 +268,17 @@ class FeldPost(FELD.Feld):
                             "vorgesehen." % HOECHSTENS)
             return
 
-        # Der neue Block gehoert vor den Knopf, nicht dahinter.
-        self.inhalt.removeWidget(self.knopf_neu)
+        # Der neue Block gehoert vor den Knopf und vor den Abschnitt
+        # Handy, nicht dahinter.
+        hinten = [self.knopf_neu] + self._koppel_teile
+        for stueck in hinten:
+            self.inhalt.removeWidget(stueck)
         konto = self._block()
-        self.inhalt.addWidget(self.knopf_neu, 0, Qt.AlignLeft)
+        for stueck in hinten:
+            if isinstance(stueck, FELD.Knopf):
+                self.inhalt.addWidget(stueck, 0, Qt.AlignLeft)
+            else:
+                self.inhalt.addWidget(stueck)
 
         self.skalieren(self.faktor)
         konto.feld_name.setFocus(Qt.OtherFocusReason)

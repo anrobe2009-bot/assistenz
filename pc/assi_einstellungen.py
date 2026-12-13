@@ -217,6 +217,27 @@ def freigabe(name):
     return bool(lade_einstellungen().get("freigaben", {}).get(name, False))
 
 
+def hausgemacht_verbinden():
+    """Einwilligung zur Kopplung des Einkaufszettels an HAUSGEMACHT.
+
+    "ja", "nein" oder "offen" (noch nicht entschieden). Nur ein
+    gespeichertes "ja" erlaubt den Zugriff; fehlt der Wert, gilt
+    "offen", auch in bestehenden Installationen."""
+    wert = (lade_einstellungen().get("einkauf") or {}).get("hausgemacht")
+    return wert if wert in ("ja", "nein") else "offen"
+
+
+def setze_hausgemacht_verbinden(wert):
+    """Die Entscheidung "ja" oder "nein" (oder "offen") speichern."""
+    if wert not in ("ja", "nein", "offen"):
+        raise ValueError("Ungültiger Wert für die HAUSGEMACHT-Kopplung")
+    daten = lade_einstellungen()
+    einkauf = dict(daten.get("einkauf") or {})
+    einkauf["hausgemacht"] = wert
+    daten["einkauf"] = einkauf
+    speichere_einstellungen(daten)
+
+
 def lade_env():
     """Liest die .env. Fehlt sie, kommt ein leeres Woerterbuch."""
     if not os.path.isfile(ENV_DATEI):

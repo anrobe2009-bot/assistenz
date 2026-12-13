@@ -209,7 +209,15 @@ def modelle_sichern(namen):
         try:
             import urllib.request
             vorlaeufig = ziel + ".teil"
-            urllib.request.urlretrieve(adresse, vorlaeufig)
+            # Mit Zeitgrenze: urlretrieve wartet sonst ohne Ende, wenn
+            # das Netz haengt, und der Start bliebe stumm stehen.
+            with urllib.request.urlopen(adresse, timeout=15) as antwort, \
+                    open(vorlaeufig, "wb") as datei:
+                while True:
+                    stueck = antwort.read(1024 * 256)
+                    if not stueck:
+                        break
+                    datei.write(stueck)
             os.replace(vorlaeufig, ziel)
         except Exception as e:
             log("Weckwort: Modell %s nicht ladbar: %s" % (name, e),
@@ -255,10 +263,17 @@ class Modellauswahl:
 def _festes_modell_holen(kennung):
     if kennung not in _feste_modelle:
         from openwakeword.model import Model
+        import assi_modelle as MODELLE
 
-        modelle_sichern([kennung])
-        _feste_modelle[kennung] = Model(wakeword_models=[kennung],
-                                        inference_framework="onnx")
+        # Erst der Paketordner (geprueft, nie ein Download), dann der
+        # Cache von openWakeWord wie bisher. Im Paket ohne Modell wirft
+        # das ModellFehlt mit Klartext-Ansage.
+        pfade, extra = MODELLE.weckwort_modell_args(kennung)
+        if pfade is None:
+            modelle_sichern([kennung])
+            pfade, extra = [kennung], {}
+        _feste_modelle[kennung] = Model(wakeword_models=pfade,
+                                        inference_framework="onnx", **extra)
         log("Weckwort-Modell geladen: %s" % kennung)
     return _feste_modelle[kennung]
 
@@ -588,7 +603,8 @@ class WeckWort(QThread):
             self._modell_laden()
         except Exception as e:
             log("Weckwort-Modell laedt nicht: %s" % e, "error")
-            self.stoerung.emit("Die Weckworterkennung ist nicht bereit.")
+            self.stoerung.emit(getattr(e, "ansage", None)
+                               or "Die Weckworterkennung ist nicht bereit.")
             return
         if not self._laeuft:
             return

@@ -31,6 +31,14 @@ _uebergabehinweise = {}
 HINTERGRUND_TAKT_MS = 60_000
 OFFENE_LISTE = "einkauf_offen.json"
 _VORGANGS_ID = re.compile(r"pc_[a-f0-9]{32}")
+# Sicherheit: Die Antwortdatei ist fremde Eingabe. Sie wird begrenzt,
+# nur auf diese Felder ausgewertet und nie als Befehl oder Pfad benutzt.
+MAX_ANTWORT_BYTES = 65536
+MAX_NAME = 60
+MAX_MAERKTE = 30
+MAX_ARTIKEL_ZEICHEN = 200
+_ANTWORT_FELDER = ("ok", "code", "text", "markt", "maerkte", "märkte",
+                   "markt_optionen", "kandidaten")
 
 TEXT_START = "Ich starte HAUSGEMACHT, einen Moment."
 TEXT_NICHT_DA = ("{artikel} habe ich lokal gemerkt. "
@@ -50,7 +58,34 @@ TEXT_FEHLER = ("Der Einkaufszettel konnte nicht bearbeitet werden. "
 TEXT_LOESCHEN = ("Entfernen kann ich über die HAUSGEMACHT-Schnittstelle "
                  "noch nicht. Es wurde nichts entfernt.")
 
-_ZETTEL = re.compile(r"einkaufs(?:zettel|liste)", re.I)
+_ZETTEL = re.compile(r"einkaufs(?:zettel|liste)|"
+                     r"\bauf\s+(?:die|meine|unsere|der)\s+liste\b", re.I)
+_ZETTEL_PHRASE = (r"(?:(?:in|auf|an|zu|zum|zur|für|fuer|von|vom|aus)\s+"
+                  r"(?:den|die|dem|das|der|meinen|meine|meinem|meiner|"
+                  r"unseren|unsere|unserem)?\s*)?"
+                  r"(?:(?:einkaufs)?(?:zettel|liste)s?)\b")
+# Verbreitete Handelsketten; weitere Märkte kommen aus HAUSGEMACHT.
+STANDARD_MAERKTE = ("Aldi", "Lidl", "Rewe", "Edeka", "Netto", "Penny",
+                    "Kaufland", "Norma", "Real", "Globus", "Rossmann", "dm",
+                    "Müller", "Action", "Tegut", "Famila")
+RUECKFRAGE_FRIST = 120.0
+RUECKFRAGE_CODES = ("fehler_kein_markt", "fehler_markt_mehrdeutig",
+                    "fehler_mehrdeutig")
+TEXT_FRAGE_MARKT = "In welchen Markt?"
+_VERNEINUNG = {"nein", "nee", "abbrechen", "vergiss", "vergiss es", "lass",
+               "lass es", "egal", "stopp", "stop", "nichts", "doch nicht"}
+_rueckfrage = {"posten": [], "maerkte": [], "bis": 0.0}
+_einwilligung = {"bis": 0.0}
+EINWILLIGUNG_FRIST = 120.0
+TEXT_FRAGE_KOPPLUNG = ("Ich habe HAUSGEMACHT gefunden. Soll ich Einkäufe "
+                       "dort auf deinen Zettel eintragen?")
+TEXT_KOPPLUNG_JA = "Gut, ab jetzt trage ich Einkäufe auch in HAUSGEMACHT ein."
+TEXT_KOPPLUNG_NEIN = ("Gut. Dein Einkaufszettel bleibt in der Assistenz, "
+                      "ich frage nicht noch einmal.")
+TEXT_EIGENER_ZETTEL = "%s steht auf deinem Einkaufszettel in der Assistenz."
+_JA = {"ja", "ja bitte", "ja gerne", "gerne", "klar", "ok", "okay",
+       "mach das", "mach es", "bitte", "gern", "ja mach das", "ja klar"}
+_NEIN = {"nein", "nee", "nein danke", "lieber nicht", "nicht", "no"}
 _LESEN = {"was", "wie", "lies", "lese", "zeig", "zeige", "vorlesen",
           "lesen", "inhalt", "steht", "stehen", "habe", "haben",
           "brauche", "brauchen", "einzukaufen", "anhoeren", "sag",
@@ -85,7 +120,79 @@ def norm(text):
 
 def ist_einkaufsbefehl(satz):
     """Jede Äußerung über den Zettel bleibt vom Sprachmodell fern."""
-    return bool(_ZETTEL.search(satz or "") or _OFFEN_FRAGE.search(norm(satz)))
+    if _ZETTEL.search(satz or "") or _OFFEN_FRAGE.search(norm(satz)):
+        return True
+    return (_ist_marktantwort(satz) is not None
+            or _ist_einwilligungsantwort(satz) is not None)
+
+
+def _kopplung(sender=None):
+    """Darf HAUSGEMACHT angefasst werden? Ein eingesetzter Sender ersetzt
+    den Dateiweg und gilt immer."""
+    if sender is not None:
+        return "ja"
+    return EINSTELLUNGEN.hausgemacht_verbinden()
+
+
+def _ist_einwilligungsantwort(satz):
+    """"ja" oder "nein" auf die Frage nach der HAUSGEMACHT-Kopplung."""
+    if not _einwilligung["bis"]:
+        return None
+    if time.monotonic() >= _einwilligung["bis"]:
+        _einwilligung["bis"] = 0.0
+        return None
+    t = norm(EINSTELLUNGEN.ohne_weckwort(satz, anrede=True))
+    if t in _JA:
+        return "ja"
+    if t in _NEIN:
+        return "nein"
+    return None
+
+
+def _einwilligung_fragen(sender, eingangsordner_pfad):
+    """Einmal fragen, wenn HAUSGEMACHT da, aber noch nichts entschieden ist."""
+    if _kopplung(sender) != "offen":
+        return ""
+    ordner = eingangsordner_pfad or eingangsordner()
+    if not (ordner and os.path.isdir(ordner)):
+        return ""
+    _einwilligung["bis"] = time.monotonic() + EINWILLIGUNG_FRIST
+    return TEXT_FRAGE_KOPPLUNG
+
+def rueckfrage_offen():
+    return bool(_rueckfrage["posten"]) and time.monotonic() < _rueckfrage["bis"]
+
+
+def _rueckfrage_loeschen():
+    _rueckfrage["posten"], _rueckfrage["maerkte"] = [], []
+    _rueckfrage["bis"] = 0.0
+
+
+def _ist_marktantwort(satz):
+    """Marktname bzw. Verneinung, wenn gerade nach dem Markt gefragt wurde.
+
+    Liefert ``("markt", name)``, ``("nein", "")`` oder ``None``."""
+    if not _rueckfrage["posten"]:
+        return None
+    if time.monotonic() >= _rueckfrage["bis"]:
+        _log("rueckfrage abgelaufen")
+        _rueckfrage_loeschen()
+        return None
+    t = norm(EINSTELLUNGEN.ohne_weckwort(satz, anrede=True))
+    if not t:
+        return None
+    if t in _VERNEINUNG:
+        return ("nein", "")
+    kandidaten = list(_rueckfrage["maerkte"]) + bekannte_maerkte()
+    for name in sorted(kandidaten, key=len, reverse=True):
+        if re.search(r"\b%s\b" % re.escape(norm(name)), t):
+            return ("markt", name)
+    m = re.fullmatch(r"(?:bei|beim|im|in|fuer|von)\s+(\w+(?: \w+)?)", t)
+    if m:
+        return ("markt", m.group(1).title())
+    if re.fullmatch(r"\w+", t):
+        return ("markt", t.title())
+    return None
 
 
 def einkaufsaktion(satz):
@@ -143,20 +250,60 @@ def posten_aus(roh):
     return artikel[0].upper() + artikel[1:], menge
 
 
+_gelernte_maerkte = []
+
+
+def bekannte_maerkte():
+    """Märkte aus Standardliste, HAUSGEMACHT-Liste und früheren Antworten."""
+    namen = list(STANDARD_MAERKTE) + list(_gelernte_maerkte)
+    try:
+        if _kopplung() == "ja":
+            posten, _ = liste_lesen()
+            namen += [p.get("markt") or "" for p in posten]
+    except Exception as fehler:
+        _log("maerkte_lesen grund=%s" % type(fehler).__name__, "warning")
+    gesehen, ergebnis = set(), []
+    for name in namen:
+        name = (name or "").strip()
+        if name and name.lower() not in gesehen:
+            gesehen.add(name.lower())
+            ergebnis.append(name)
+    return ergebnis
+
+
+def _markt_herausnehmen(t):
+    """Einen bekannten Marktnamen samt Füllwort aus dem Satz lösen."""
+    namen = sorted(bekannte_maerkte(), key=len, reverse=True)
+    if not namen:
+        return t, ""
+    alt = "|".join(re.escape(n) for n in namen)
+    muster = re.compile(r"(?i)(?:\b(bei|beim|für|fuer|von|im|in)\s+)?"
+                        r"\b(" + alt + r")\b")
+    for m in muster.finditer(t):
+        davor = t[:m.start()].rstrip()
+        danach = t[m.end():].strip(" .,!?")
+        nach_zettel = bool(re.search(r"(?i)(?:einkaufs(?:zettel|liste)s?|"
+                                     r"liste)\s*:?$", davor))
+        am_ende = not danach and bool(davor.strip(" .,!?"))
+        if m.group(1) or nach_zettel or am_ende:
+            name = next(n for n in namen if n.lower() == m.group(2).lower())
+            rest = (davor + " " + t[m.end():]).strip()
+            return rest, name
+    return t, ""
+
+
 def lies(satz):
     """Bis zu 15 Posten mit Artikel, Menge und optionalem Markt lesen."""
     t = EINSTELLUNGEN.ohne_weckwort(satz, anrede=True)
-    t = re.sub(r"(?i)\b(?:in|auf|an|zu|zum|zur|für|fuer)\s+"
-               r"(?:den|die|dem|das|der|meinen|meine|unseren|unsere|"
-               r"unserem)?\s*einkaufs(?:zettel|liste)s?\b\s*:?", " ", t)
-    t = re.sub(r"(?i)\beinkaufs(?:zettel|liste)s?\b\s*:?", " ", t)
+    t, markt = _markt_herausnehmen(t)
+    t = re.sub(r"(?i)\b" + _ZETTEL_PHRASE + r"\s*:?", " ", t)
     t = re.sub(r"(?i)^\s*(?:bitte\s+)?(?:kannst du\s+)?(?:bitte\s+)?"
                r"(?:trag|trage|setz|setze|schreib|schreibe|pack|packe|"
                r"füg|füge|fueg|fuege|nimm|leg|lege|notier|notiere)\b", " ", t)
     t = re.sub(r"(?i)\b(?:mir|uns|noch|bitte|doch|mal|auch|außerdem|"
                r"ausserdem|dazu|drauf|hinzu|ein|auf|ab)\b", " ", t)
-    markt = ""
-    m = re.search(r"(?i)\bbei\s+(\S+(?:\s+\S+)?)\s*$", t)
+    m = None if markt else re.search(
+        r"(?i)\bbei\s+(\S+(?:\s+\S+)?)\s*$", t)
     if m:
         markt = m.group(1).strip(".,! ")
         t = t[:m.start()]
@@ -276,11 +423,60 @@ def _antwort_entfernen(ordner, kennung):
              % (kennung, type(fehler).__name__), "warning")
 
 
+def _sauber(wert, grenze=MAX_NAME):
+    """Kurzer Text ohne Steuerzeichen; alles andere wird zu ''."""
+    if not isinstance(wert, str):
+        return ""
+    wert = re.sub(r"[\x00-\x1f\x7f]+", " ", wert).strip()
+    return wert[:grenze]
+
+
+def _antwort_bereinigen(daten):
+    """Nur bekannte Felder, begrenzt und ohne Steuerzeichen übernehmen."""
+    ergebnis = {}
+    if "ok" in daten:
+        ergebnis["ok"] = daten["ok"] is True
+    for feld in ("code", "markt"):
+        if feld in daten:
+            ergebnis[feld] = _sauber(daten[feld])
+    if "text" in daten:
+        ergebnis["text"] = _sauber(daten["text"], 300)
+    for feld in ("maerkte", "märkte", "markt_optionen", "kandidaten"):
+        roh = daten.get(feld)
+        if isinstance(roh, list):
+            namen = []
+            for eintrag in roh[:MAX_MAERKTE]:
+                if isinstance(eintrag, dict):
+                    eintrag = eintrag.get("name") or eintrag.get("markt")
+                name = _sauber(eintrag)
+                if name:
+                    namen.append(name)
+            ergebnis[feld] = namen
+    return ergebnis
+
+
+def _antwort_lesen(pfad):
+    """``(daten, fehler)``: begrenzt lesen, Verknüpfungen nie folgen."""
+    if os.path.islink(pfad):
+        return None, "verknuepfung"
+    with open(pfad, "rb") as datei:
+        roh = datei.read(MAX_ANTWORT_BYTES + 1)
+    if len(roh) > MAX_ANTWORT_BYTES:
+        return None, "zu_gross"
+    daten = json.loads(roh.decode("utf-8"))
+    if not isinstance(daten, dict):
+        return None, "kein_objekt"
+    return _antwort_bereinigen(daten), ""
+
+
 def hinzufuegen(posten, ordner=None, frist=FRIST, takt=TAKT, *,
                 nach_start=False, erfolgsantwort_behalten=False):
     """Eine Anfrage übergeben und höchstens ``frist`` Sekunden warten."""
     ordner = ordner or eingangsordner()
     kennung = posten.get("vorgangs_id") or _kennung()
+    if not isinstance(kennung, str) or not _VORGANGS_ID.fullmatch(kennung):
+        _log("uebergabe ergebnis=b grund=ungueltige_id", "warning")
+        return None
     if not ordner or not os.path.isdir(ordner):
         _log("uebergabe id=%s ergebnis=b grund=kein_ordner" % kennung,
              "warning")
@@ -288,11 +484,13 @@ def hinzufuegen(posten, ordner=None, frist=FRIST, takt=TAKT, *,
     anfrage = os.path.join(ordner, "anfrage_%s.json" % kennung)
     antwort = os.path.join(ordner, "antwort_%s.json" % kennung)
     tmp = anfrage + ".tmp"
-    inhalt = {"artikel": posten["artikel"], "vorgangs_id": kennung}
+    # Gesendet werden nur Artikel, Menge, Markt (und die eigene ID).
+    inhalt = {"artikel": str(posten["artikel"])[:MAX_ARTIKEL_ZEICHEN],
+              "vorgangs_id": kennung}
     if posten.get("menge"):
-        inhalt["menge"] = posten["menge"]
+        inhalt["menge"] = str(posten["menge"])[:MAX_NAME]
     if posten.get("markt"):
-        inhalt["markt"] = posten["markt"]
+        inhalt["markt"] = str(posten["markt"])[:MAX_NAME]
     ende = time.monotonic() + min(STARTFRIST if nach_start else FRIST,
                                  max(0.0, frist))
     try:
@@ -307,10 +505,9 @@ def hinzufuegen(posten, ordner=None, frist=FRIST, takt=TAKT, *,
         while True:
             if os.path.isfile(antwort):
                 try:
-                    with open(antwort, encoding="utf-8") as datei:
-                        daten = json.load(datei)
+                    daten, fehler = _antwort_lesen(antwort)
                 except (OSError, ValueError):
-                    daten = None
+                    daten, fehler = None, ""
                 else:
                     try:
                         os.remove(anfrage)
@@ -318,8 +515,10 @@ def hinzufuegen(posten, ordner=None, frist=FRIST, takt=TAKT, *,
                         pass
                     if not (erfolgsantwort_behalten and _war_erfolgreich(daten)):
                         _antwort_entfernen(ordner, kennung)
-                    if isinstance(daten, dict):
+                    if daten is not None:
                         return daten
+                    _log("uebergabe id=%s antwort_verworfen grund=%s"
+                         % (kennung, fehler), "warning")
                     return {"ok": False, "code": "fehler_antwort",
                             "text": "HAUSGEMACHT hat eine ungültige Antwort "
                                     "gesendet."}
@@ -426,6 +625,8 @@ def abgleichen(sender=None, ordner=None, eingangsordner_pfad=None, *,
                auslassen=(), frist=None):
     """Offene Vorgänge mit derselben ID erneut über den Dateiweg senden."""
     with _einkaufssperre:
+        if _kopplung(sender) != "ja":
+            return
         pfad = offene_liste_pfad(ordner)
         try:
             offen = _offene_laden(pfad)
@@ -503,6 +704,13 @@ def _eintragen(posten, sender, ordner, eingangsordner_pfad, startansage):
         neue[kennung] = aktuell
     _offene_speichern(pfad, offen)
 
+    if _kopplung(sender) != "ja":
+        # Ohne Zustimmung nie in den Eingangsordner von HAUSGEMACHT.
+        for aktuell in neue.values():
+            _log("ergebnis id=%s status=eigener_zettel" % aktuell["vorgangs_id"])
+        return " ".join(TEXT_EIGENER_ZETTEL % a["artikel"]
+                        for a in neue.values())
+
     eingang = None
     startende = None
     frist = FRIST
@@ -518,6 +726,8 @@ def _eintragen(posten, sender, ordner, eingangsordner_pfad, startansage):
 
     ende = startende if startende is not None else time.monotonic() + frist
     antworten = []
+    fragen = []
+    maerkte_antwort = []
     for kennung, aktuell in neue.items():
         artikel = aktuell["artikel"]
         _log("eingang aktion=eintragen id=%s" % kennung)
@@ -544,8 +754,17 @@ def _eintragen(posten, sender, ordner, eingangsordner_pfad, startansage):
                 absage += " " + TEXT_ABSENDER
             elif code == "fehler_markt_unbekannt" and aktuell.get("markt"):
                 absage += " Den Markt %s gibt es nicht." % aktuell["markt"]
-            antworten.append(absage)
-            _log("ergebnis id=%s status=abgelehnt" % kennung, "warning")
+            if code in RUECKFRAGE_CODES:
+                fragen.append({"artikel": artikel,
+                               "menge": aktuell.get("menge") or ""})
+                for name in _maerkte_aus(antwort):
+                    if name not in maerkte_antwort:
+                        maerkte_antwort.append(name)
+                _log("ergebnis id=%s status=markt_fehlt" % kennung)
+            else:
+                antworten.append(absage + " Es wurde nichts eingetragen."
+                                 if code in RUECKFRAGE_CODES else absage)
+                _log("ergebnis id=%s status=abgelehnt" % kennung, "warning")
         try:
             offen = _offenen_entfernen(pfad, offen, aktuell, eingang)
         except OSError as fehler:
@@ -555,7 +774,50 @@ def _eintragen(posten, sender, ordner, eingangsordner_pfad, startansage):
             offen = _offene_laden(pfad)
     abgleichen(sender, ordner, eingang or eingangsordner_pfad,
                auslassen=neue, frist=frist)
+    if fragen:
+        _rueckfrage["posten"] = fragen
+        _rueckfrage["maerkte"] = maerkte_antwort
+        _rueckfrage["bis"] = time.monotonic() + RUECKFRAGE_FRIST
+        namen = _aufzaehlung([f["artikel"] for f in fragen])
+        frage = "%s ist noch nicht eingetragen. %s" % (namen, TEXT_FRAGE_MARKT)
+        if maerkte_antwort:
+            frage += " Zur Wahl: %s." % _aufzaehlung(maerkte_antwort)
+        antworten.append(frage)
     return " ".join(antworten)
+
+
+def _maerkte_aus(antwort):
+    """Marktnamen aus einer HAUSGEMACHT-Antwort, falls sie welche nennt."""
+    if not isinstance(antwort, dict):
+        return []
+    roh = None
+    for feld in ("maerkte", "märkte", "markt_optionen", "kandidaten"):
+        if isinstance(antwort.get(feld), list):
+            roh = antwort[feld]
+            break
+    namen = []
+    for eintrag in roh or []:
+        if isinstance(eintrag, dict):
+            eintrag = eintrag.get("name") or eintrag.get("markt")
+        if isinstance(eintrag, str) and eintrag.strip():
+            namen.append(eintrag.strip())
+    return namen
+
+
+def _rueckfrage_beantworten(satz, antwort, sender, ordner,
+                            eingangsordner_pfad, startansage):
+    """Die Äußerung nach „In welchen Markt?“ auswerten."""
+    art, name = antwort
+    posten = _rueckfrage["posten"]
+    _rueckfrage_loeschen()
+    if art == "nein":
+        return "%s ist nicht eingetragen." % _aufzaehlung(
+            [p["artikel"] for p in posten])
+    for p in posten:
+        p["markt"] = name
+    _log("rueckfrage_antwort status=markt_genannt")
+    return eintragen(posten, sender, ordner, eingangsordner_pfad,
+                     startansage=startansage)
 
 
 # ------------------------------------------------ echte Liste vorlesen
@@ -649,19 +911,23 @@ def _gruppen_text(posten):
     return "; ".join(teile)
 
 
-def _offen_vorlesen(ordner):
+def _offen_vorlesen(ordner, eigen=False):
     try:
         offen = _offene_laden(offene_liste_pfad(ordner))
     except (OSError, ValueError):
         return TEXT_OFFEN_FEHLER
-    return ("Noch nicht in HAUSGEMACHT übertragen: " + _gruppen_text(offen) + "."
-            if offen else "")
+    kopf = ("Auf deinem Einkaufszettel in der Assistenz: " if eigen
+            else "Noch nicht in HAUSGEMACHT übertragen: ")
+    return kopf + _gruppen_text(offen) + "." if offen else ""
 
 
 def vorlesen(sender=None, ordner=None, eingangsordner_pfad=None, pfade=None):
     """Die HAUSGEMACHT-Liste und offene lokale Artikel vorlesen."""
     with _einkaufssperre:
         abgleichen(sender, ordner, eingangsordner_pfad)
+        if _kopplung(sender) != "ja":
+            return _mit_uebergabehinweis(
+                _offen_vorlesen(ordner, eigen=True) or TEXT_LISTE_LEER, ordner)
         zentral, lesefehler = liste_lesen(pfade)
         offen = _offen_vorlesen(ordner)
         haus_text = lesefehler
@@ -669,6 +935,36 @@ def vorlesen(sender=None, ordner=None, eingangsordner_pfad=None, pfade=None):
             haus_text = "In HAUSGEMACHT, " + _gruppen_text(zentral) + "."
         antwort = " ".join(filter(None, (haus_text, offen))) or TEXT_LISTE_LEER
         return _mit_uebergabehinweis(antwort, ordner)
+
+
+def _streich_artikel(satz):
+    t = EINSTELLUNGEN.ohne_weckwort(satz, anrede=True)
+    t = re.sub(r"(?i)\b" + _ZETTEL_PHRASE + r"\s*:?", " ", t)
+    t = re.sub(r"(?i)\b(?:bitte|doch|mal|mir|uns|kannst du|streich|streiche|"
+               r"streichen|loesch|loesche|löschen|lösch|lösche|loeschen|"
+               r"entferne|entfernen|runter|raus|weg)\b", " ", t)
+    t = re.sub(r"(?i)\b(?:von|vom|aus|dem|der|die|den|das)\b", " ", t)
+    t = re.sub(r"\s+", " ", t).strip(" .,!?")
+    return norm(t)
+
+
+def _lokal_streichen(satz, ordner):
+    """Einen Artikel aus der eigenen Assistenz-Liste entfernen."""
+    gesucht = _streich_artikel(satz)
+    if not gesucht:
+        return TEXT_LOESCHEN
+    pfad = offene_liste_pfad(ordner)
+    try:
+        offen = _offene_laden(pfad)
+        treffer = [p for p in offen if norm(p["artikel"]) == gesucht]
+        if not treffer:
+            return TEXT_LOESCHEN
+        _offene_speichern(pfad, [p for p in offen if p not in treffer])
+    except (OSError, ValueError) as fehler:
+        _log("streichen grund=%s" % type(fehler).__name__, "error")
+        return TEXT_OFFEN_FEHLER
+    return "%s ist vom Einkaufszettel in der Assistenz gestrichen." % \
+        treffer[0]["artikel"]
 
 
 def _mit_uebergabehinweis(antwort, ordner):
@@ -684,6 +980,38 @@ def einkaufszettel_befehl(satz, sender=None, ordner=None,
     """Jeden Einkaufssatz fest behandeln; andere Sätze mit ``None``."""
     if not ist_einkaufsbefehl(satz):
         return None
+    with _einkaufssperre:
+        einwilligung = (None if _ZETTEL.search(satz or "")
+                        else _ist_einwilligungsantwort(satz))
+        if einwilligung is not None:
+            _einwilligung["bis"] = 0.0
+            EINSTELLUNGEN.setze_hausgemacht_verbinden(einwilligung)
+            _log("kopplung entscheidung=%s" % einwilligung)
+            if einwilligung == "nein":
+                return TEXT_KOPPLUNG_NEIN
+            abgleichen(sender, ordner, eingangsordner_pfad)
+            return _mit_uebergabehinweis(TEXT_KOPPLUNG_JA, ordner)
+        markt_antwort = (None if _ZETTEL.search(satz or "")
+                         else _ist_marktantwort(satz))
+        if markt_antwort is not None:
+            return _rueckfrage_beantworten(
+                satz, markt_antwort, sender, ordner, eingangsordner_pfad,
+                startansage)
+        if _rueckfrage["posten"]:
+            # Ein anderer Einkaufssatz beendet die offene Rückfrage ehrlich.
+            offene = _aufzaehlung([p["artikel"] for p in _rueckfrage["posten"]])
+            _rueckfrage_loeschen()
+            rest = _einkaufssatz(satz, sender, ordner, eingangsordner_pfad,
+                                 pfade, startansage)
+            return "%s ist nicht eingetragen. %s" % (offene, rest)
+    antwort = _einkaufssatz(satz, sender, ordner, eingangsordner_pfad, pfade,
+                            startansage)
+    frage = _einwilligung_fragen(sender, eingangsordner_pfad)
+    return "%s %s" % (antwort, frage) if frage else antwort
+
+
+def _einkaufssatz(satz, sender, ordner, eingangsordner_pfad, pfade,
+                  startansage):
     aktion = einkaufsaktion(satz)
     if aktion == "vorlesen":
         return vorlesen(sender, ordner, eingangsordner_pfad, pfade)
@@ -692,10 +1020,12 @@ def einkaufszettel_befehl(satz, sender=None, ordner=None,
         if posten:
             antwort = eintragen(posten, sender, ordner, eingangsordner_pfad,
                                 startansage=startansage)
+        elif aktion == "entfernen":
+            antwort = _lokal_streichen(satz, ordner)
         else:
             abgleichen(sender, ordner, eingangsordner_pfad)
             if aktion == "offen":
                 antwort = _offen_vorlesen(ordner) or TEXT_OFFEN_LEER
             else:
-                antwort = TEXT_LOESCHEN if aktion == "entfernen" else TEXT_LEER
+                antwort = TEXT_LEER
         return _mit_uebergabehinweis(antwort, ordner)

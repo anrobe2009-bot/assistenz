@@ -5,6 +5,11 @@ name: Windows-Paket
 # mit Assistenz.exe. Ungetestet auf echtem Windows, siehe README.
 on:
   workflow_dispatch:
+    inputs:
+      weckwort_einbauen:
+        description: 'openWakeWord-Modelle (CC BY-NC-SA 4.0, nur nichtkommerziell) fest mit ins Paket legen. Ohne Haken laedt das Paket nichts nach und sagt beim Start, dass ein Weckwort-Modell fehlt.'
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -30,7 +35,18 @@ jobs:
           grep -v '^openwakeword' requirements.txt > req_win.txt
           python -m pip install -r req_win.txt
           python -m pip install --no-deps openwakeword==0.6.0
-          python -m pip install pywin32 pyinstaller
+          python -m pip install pywin32 pyinstaller huggingface_hub requests tqdm
+
+      - name: Whisper small laden und pruefen (feste Revision, SHA-256)
+        run: |
+          python modell_laden.py modelle modelle_paket
+          cat modelle_paket/PRUEFSUMMEN.txt
+
+      - name: Weckwort-Modelle laden und pruefen (Groesse, SHA-256; nur wenn gewaehlt)
+        if: ${{ inputs.weckwort_einbauen }}
+        run: |
+          python modell_laden.py weckwort modelle_paket
+          cat modelle_paket/PRUEFSUMMEN.txt
 
       - name: Alle Module einmal importieren (Fehler nur anzeigen)
         continue-on-error: true
@@ -58,11 +74,33 @@ jobs:
             --add-data "einstellungen_hintergrund.png;." --add-data "welle_pc2.png;." \
             $HID assi.py
 
+      - name: Modelle ins Paket legen und dort pruefen
+        run: |
+          cp -r modelle_paket dist/Assistenz/modelle
+          if [ "${{ inputs.weckwort_einbauen }}" = "true" ]; then
+            python assi_modelle.py dist/Assistenz/modelle --weckwort
+          else
+            python assi_modelle.py dist/Assistenz/modelle
+          fi
+          du -sh dist/Assistenz dist/Assistenz/modelle
+
       - name: Packen
         run: |
           cd dist
           powershell -Command "Compress-Archive -Path Assistenz -DestinationPath ../Assistenz-Windows.zip"
           ls -l ../Assistenz-Windows.zip
+
+      - name: Groesse des Pakets pruefen
+        run: |
+          GROESSE=$(stat -c %s Assistenz-Windows.zip)
+          echo "Assistenz-Windows.zip: $((GROESSE / 1048576)) MB" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$GROESSE" -gt 1610612736 ]; then
+            echo "::warning::Paket ueber 1,5 GB. Vorschlag: Modell als eigenes zweites Archiv ausliefern."
+          fi
+          if [ "$GROESSE" -gt 2000000000 ]; then
+            echo "::error::Paket ueber 2 GB: Compress-Archive schafft das nicht. Auf 7z oder ein zweites Archiv umstellen."
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@v4
         with:

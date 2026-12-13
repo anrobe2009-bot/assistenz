@@ -53,13 +53,17 @@ import os
 from PySide6.QtCore import QEvent, QObject, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (QColor, QFont, QFontMetrics, QPainter,
                            QPen, QPixmap)
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame,
-                               QGridLayout, QHBoxLayout, QLabel,
-                               QLineEdit, QPushButton, QScrollArea,
-                               QSizePolicy, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractButton, QAbstractSlider,
+                               QAbstractSpinBox, QCheckBox, QComboBox,
+                               QFrame, QGridLayout, QHBoxLayout, QLabel,
+                               QLineEdit, QMessageBox, QPlainTextEdit,
+                               QPushButton, QScrollArea, QSizePolicy,
+                               QVBoxLayout, QWidget)
 
+import assi_ansage as ANSAGE
 import assi_farben as FARBEN
 import assi_masstab as MASS
+import assi_statusfeld as STATUS
 
 # PATCH-MARKE: darstellung-17-oktober
 # Keine Hintergrundbilder und keine festen Farben: Alle Farben kommen
@@ -528,19 +532,32 @@ class Feld(QWidget):
 
         self.knopf_zurueck = self.knopf("Zur\u00fcck", "zurueck")
         self.knopf_zurueck.beschriften(
-            "Schliesst diesen Bereich, ohne zu speichern.")
-        self.knopf_zurueck.clicked.connect(self.zurueck.emit)
+            "Schließt diesen Bereich, ohne zu speichern. Bei "
+            "ungespeicherten Änderungen fragt das Programm nach.")
+        self.knopf_zurueck.clicked.connect(self.zurueck_gewuenscht)
         leiste.addWidget(self.knopf_zurueck)
 
         leiste.addStretch(1)
 
         self.knopf_speichern = self.knopf("Speichern", "speichern")
         self.knopf_speichern.beschriften(
-            "Uebernimmt die Aenderungen in diesem Bereich.")
+            "Übernimmt die Änderungen in diesem Bereich.")
         self.knopf_speichern.clicked.connect(self._speichern)
         leiste.addWidget(self.knopf_speichern)
 
         aussen.addLayout(leiste)
+
+        # PATCH-MARKE: statusfeld-13-dezember
+        # Die letzte Meldung als lesbares Feld, ganz unten, nach
+        # Speichern: Wer die Ansage verpasst hat, tabbt dorthin.
+        self.status = STATUS.Statusfeld(self)
+        self.status.verbinden()
+        self.sagen.connect(self.status.meldung)
+        aussen.addWidget(self.status)
+        QWidget.setTabOrder(self.knopf_speichern, self.status)
+
+        # Stand der Werte nach dem Laden; Grundlage der Rueckfrage.
+        self._stand_werte = None
 
         self.skalieren(1.0)
 
@@ -624,6 +641,89 @@ class Feld(QWidget):
         self.inhalt.addWidget(leer)
         return leer
 
+    # ------------------------------------------------ Aenderungen
+
+    def _werte_lesen(self):
+        """Die Werte aller Bedienelemente des Feldes (Text, Auswahl,
+        Schalter, Regler), schluesselt nach dem Widget."""
+        werte = {}
+        for w in self._traeger.findChildren(QWidget):
+            if isinstance(w, QLineEdit):
+                if not w.isReadOnly():
+                    werte[id(w)] = w.text()
+            elif isinstance(w, QComboBox):
+                werte[id(w)] = w.currentIndex()
+            elif isinstance(w, QAbstractButton):
+                if w.isCheckable():
+                    werte[id(w)] = w.isChecked()
+            elif isinstance(w, (QAbstractSlider, QAbstractSpinBox)):
+                werte[id(w)] = w.value()
+            elif isinstance(w, QPlainTextEdit):
+                if not w.isReadOnly():
+                    werte[id(w)] = w.toPlainText()
+        return werte
+
+    def merken(self):
+        """Haelt den jetzigen Stand fest (nach dem Laden und nach dem
+        Speichern). Alles danach gilt als Aenderung."""
+        self._stand_werte = self._werte_lesen()
+
+    def geaendert(self):
+        if self._stand_werte is None:
+            return False
+        return self._werte_lesen() != self._stand_werte
+
+    FRAGE_VERWERFEN = ("Es gibt ungespeicherte Änderungen. "
+                       "Wirklich ohne Speichern schließen?")
+
+    def _frage_bauen(self):
+        """Der Ja/Nein-Dialog. Fokus auf Nein, Name und Beschreibung
+        gesetzt, Escape heisst Nein."""
+        dialog = QMessageBox(self.window())
+        dialog.setIcon(QMessageBox.Question)
+        dialog.setWindowTitle("Ungespeicherte Änderungen")
+        dialog.setText(self.FRAGE_VERWERFEN)
+        ja = dialog.addButton("Ja", QMessageBox.YesRole)
+        nein = dialog.addButton("Nein", QMessageBox.NoRole)
+        dialog.setDefaultButton(nein)
+        dialog.setEscapeButton(nein)
+        dialog.setAccessibleName("Ungespeicherte Änderungen")
+        dialog.setAccessibleDescription(self.FRAGE_VERWERFEN)
+        ja.setAccessibleName("Ja")
+        ja.setAccessibleDescription(
+            "Schließt den Bereich und verwirft die Änderungen.")
+        nein.setAccessibleName("Nein")
+        nein.setAccessibleDescription(
+            "Bleibt im Bereich, damit die Änderungen gespeichert werden "
+            "können.")
+        nein.setFocus()
+        dialog._ja = ja
+        dialog._nein = nein
+        return dialog
+
+    def verwerfen_fragen(self):
+        """True, wenn der Bereich ohne Speichern geschlossen werden
+        darf (keine Aenderung oder Ja). Die Frage steht im Statusfeld
+        und wird gesprochen; NVDA liest den Dialog ohnehin selbst."""
+        if not self.geaendert():
+            return True
+        self.status.meldung(self.FRAGE_VERWERFEN)
+        if not ANSAGE.nvda_aktiv():
+            self.sagen.emit(self.FRAGE_VERWERFEN)
+        dialog = self._frage_bauen()
+        dialog.exec()
+        antwort = dialog.clickedButton() is dialog._ja
+        if not antwort:
+            self.status.meldung("Der Bereich bleibt offen.")
+            self.setFocus(Qt.OtherFocusReason)
+        return antwort
+
+    def zurueck_gewuenscht(self):
+        """Zurueck-Knopf und Escape: ohne Aenderung sofort, sonst erst
+        nach der Rueckfrage."""
+        if self.verwerfen_fragen():
+            self.zurueck.emit()
+
     # ------------------------------------------------ Speichern
 
     def _speichern(self):
@@ -632,6 +732,7 @@ class Feld(QWidget):
         meldung = self.sichern()
         if not meldung:
             meldung = "%s gespeichert." % self.wort
+        self.merken()
         self.sagen.emit(meldung)
         self.gespeichert.emit(self.schluessel)
 
@@ -757,6 +858,11 @@ class Feld(QWidget):
             " border-radius: 0px; padding: %(pad_y)dpx %(pad_x)dpx;"
             " font-size: %(text_px)dpx; min-height: %(hoch)dpx; }"
             "QLineEdit { placeholder-text-color: %(leise)s; }"
+            "QPlainTextEdit#status { background: %(feld)s;"
+            " color: %(text_farbe)s; border: %(linie)dpx solid"
+            " %(feld_rand)s; font-size: %(text_px)dpx; }"
+            "QPlainTextEdit#status:focus {"
+            " border: %(fokus_dicke)dpx solid %(fokus)s; }"
             "QLineEdit:focus, QComboBox:focus {"
             " border: %(fokus_dicke)dpx solid %(fokus)s; }"
             "QLineEdit:disabled, QComboBox:disabled"
@@ -793,6 +899,6 @@ class Feld(QWidget):
     def keyPressEvent(self, ereignis):
         """Escape schliesst - derselbe Weg wie der Knopf."""
         if ereignis.key() == Qt.Key_Escape:
-            self.zurueck.emit()
+            self.zurueck_gewuenscht()
             return
         super().keyPressEvent(ereignis)

@@ -177,6 +177,12 @@ def _host():
 
 
 class AblaufTest(unittest.TestCase):
+    def setUp(self):
+        # Des Benutzers echtes Weckwort ist ein freies; der Dialog lernt nur
+        # feste (Alexa) an. Der Test darf nicht davon abhaengen.
+        import testhilfe
+        testhilfe.isoliere(self)
+
     def _ablauf(self, h, gespeichert, name=""):
         Klasse = AN.ablauf_klasse()
         return Klasse(h, name=name, faden_klasse=_Faden,
@@ -184,6 +190,20 @@ class AblaufTest(unittest.TestCase):
                       ton_ende=lambda: h.ereignisse.append("ende"),
                       speichern=lambda n, p, g: gespeichert.append(
                           (n, len(p), len(g))) or "k1")
+
+    def test_freies_weckwort_wird_nicht_angelernt(self):
+        # Seit dem Weckwort-Umbau lernt der Dialog nur feste Weckwoerter.
+        import testhilfe
+        testhilfe.isoliere(self, {"weckwort": {"art": "frei",
+                                               "name": "Computer"}})
+        h = _host()
+        gespeichert = []
+        a = self._ablauf(h, gespeichert)
+        self.assertFalse(a.starten())
+        self.assertEqual(h.gesagt, [
+            "Dieser Dialog lernt Stimmen für feste Weckwörter an."])
+        self.assertEqual(gespeichert, [])
+        self.assertIsNone(h._weckwort_test)
 
     def test_vollstaendiger_ablauf(self):
         h = _host()
@@ -478,7 +498,7 @@ class FeldTest(Ordner):
                  for z in self.feld._zeilen]
         self.assertEqual(texte, ["Anna, 01.01.1970, 7 Aufnahmen"])
         self.assertIn(self.wurzel, self.feld.ordner_zeile.text())
-        self.assertIn("verlassen ihn nie", self.feld.datenschutz.text())
+        self.assertIn("bleiben auf diesem Rechner", self.feld.datenschutz.text())
 
     def test_loeschen_nur_nach_klarem_ja(self):
         knopf = self.feld._zeilen[0]["knopf"]

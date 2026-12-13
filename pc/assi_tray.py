@@ -143,8 +143,7 @@ class Symbol(QSystemTrayIcon):
         """Die Scheibe zeigt die Zustandsfarbe (dieselben Farben wie der
         Rahmen); ohne Farbe (schlaeft) wieder Gold. Das ist der
         Rueckmeldekanal, wenn der Rahmen sich nicht zeigen laesst."""
-        if not getattr(self, "_mikrofon_aus", False):
-            self.setToolTip(_tooltip())
+        self._tooltip_setzen()
         if farbe == getattr(self, "_farbe", None):
             return
         self._farbe = farbe
@@ -152,6 +151,23 @@ class Symbol(QSystemTrayIcon):
             self.setIcon(symbol(farbe))
         except Exception as fehler:
             log("Symbolfarbe: %s" % type(fehler).__name__, "warning")
+
+    def _tooltip_setzen(self):
+        """Der Tooltip nennt auch den Zustand und ob das Mikrofon aus
+        ist - wer das Symbol anfokussiert, hoert, wie es um die
+        Assistenz steht."""
+        text = _tooltip()
+        zustand = getattr(self, "_zustand_text", "")
+        if zustand:
+            text = f"{text} - {zustand}"
+        if getattr(self, "_mikrofon_aus", False):
+            text = f"{text} - Mikrofon aus"
+        self.setToolTip(text)
+
+    def zustand_text(self, text):
+        """Setzt den Zustand (schlaeft, hoert ...) in Worten."""
+        self._zustand_text = text or ""
+        self._tooltip_setzen()
 
     def mikrofon_beschriften(self, aus):
         """Haelt Menuebeschriftung und Tooltip im Einklang mit dem
@@ -163,5 +179,4 @@ class Symbol(QSystemTrayIcon):
         bekam das nirgends mit, bis die Weckworterkennung ausblieb."""
         self._mikrofon_aus = aus
         self.tat_mikrofon.setText("Mikrofon an" if aus else "Mikrofon aus")
-        tooltip = _tooltip()
-        self.setToolTip(f"{tooltip} - Mikrofon aus" if aus else tooltip)
+        self._tooltip_setzen()
