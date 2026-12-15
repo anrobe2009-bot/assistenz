@@ -54,7 +54,7 @@ class VersionsTest(unittest.TestCase):
                          "eins null Punkt zwei vier Punkt null")
         quelle = Path(__file__).with_name("version.json")
         version = json.loads(quelle.read_text(encoding="utf-8"))["version"]
-        self.assertEqual(version, "1.3.10")
+        self.assertEqual(version, "1.3.11")
         self.assertEqual(SCHILD, f"Version {version}")
         self.assertEqual(ANSAGE,
                          f"Ich bin die Assistenz, Version {version_sprechen(version)}")

@@ -102,6 +102,14 @@ class Zurueck(QAbstractButton):
         self.faktor = 1.0
         self.setze_faktor(1.0)
 
+    def keyPressEvent(self, ereignis):
+        """Eingabe loest wie die Leertaste aus (Tastaturbedienung)."""
+        if (ereignis.key() in (Qt.Key_Return, Qt.Key_Enter)
+                and self.isEnabled()):
+            self.click()
+            return
+        super().keyPressEvent(ereignis)
+
     def setze_faktor(self, faktor):
         self.faktor = max(0.5, float(faktor))
         seite = MASS.px(48, self.faktor)
@@ -625,7 +633,9 @@ class Einstellungsflaeche(QWidget):
     def _fokussierbare(feld):
         liste = []
         for w in feld.findChildren(QWidget):
-            if (w.focusPolicy() in (Qt.StrongFocus, Qt.TabFocus)
+            # Bit-Test: Auswahlfelder haben WheelFocus (enthaelt Tab),
+            # das ein Vergleich mit Strong/TabFocus uebersah.
+            if (bool(w.focusPolicy() & Qt.TabFocus)
                     and w.isVisibleTo(feld) and w.isEnabled()):
                 p = w.mapTo(feld, QPoint(0, 0))
                 liste.append((p.y(), p.x(), w))

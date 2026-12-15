@@ -56,7 +56,7 @@ from PySide6.QtGui import (QColor, QFont, QFontMetrics, QPainter,
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSlider,
                                QAbstractSpinBox, QCheckBox, QComboBox,
                                QFrame, QGridLayout, QHBoxLayout, QLabel,
-                               QLineEdit, QMessageBox, QPlainTextEdit,
+                               QApplication, QLineEdit, QMessageBox, QPlainTextEdit,
                                QPushButton, QScrollArea, QSizePolicy,
                                QVBoxLayout, QWidget)
 
@@ -152,6 +152,14 @@ class Knopf(QPushButton):
         self.setFocusPolicy(Qt.StrongFocus)
         self.setAccessibleName(wort)
         self.skalieren(1.0)
+
+    def keyPressEvent(self, ereignis):
+        """Eingabe loest wie die Leertaste aus (Tastaturbedienung)."""
+        if (ereignis.key() in (Qt.Key_Return, Qt.Key_Enter)
+                and self.isEnabled()):
+            self.click()
+            return
+        super().keyPressEvent(ereignis)
 
     def _kategorie_farbe(self):
         """Die Kategoriefarbe des Feldes, in dem der Knopf sitzt (fuer
@@ -710,12 +718,18 @@ class Feld(QWidget):
         self.status.meldung(self.FRAGE_VERWERFEN)
         if not ANSAGE.nvda_aktiv():
             self.sagen.emit(self.FRAGE_VERWERFEN)
+        vorher = QApplication.focusWidget()
         dialog = self._frage_bauen()
         dialog.exec()
         antwort = dialog.clickedButton() is dialog._ja
         if not antwort:
             self.status.meldung("Der Bereich bleibt offen.")
-            self.setFocus(Qt.OtherFocusReason)
+            # Elternfenster aktivieren, dann den Fokus auf das Element
+            # davor zurueckgeben (nicht nur auf das Feld).
+            self.window().activateWindow()
+            ziel = vorher if (vorher is not None and
+                              self.isAncestorOf(vorher)) else self
+            ziel.setFocus(Qt.OtherFocusReason)
         return antwort
 
     def zurueck_gewuenscht(self):

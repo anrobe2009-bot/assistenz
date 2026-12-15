@@ -38,6 +38,16 @@ Das Linphone SDK steht unter der GNU General Public License Version 3 (oder eine
 Die PC-Fassung liegt im Ordner `pc/` (Python, eigene README dort). Sie ist noch ein Quelltext-Paket zum Selbst-Einrichten, kein fertiges Installationspaket. Pakete für Linux und Windows folgen später.
 
 
+## Neu in 1.3.11 (PC)
+
+Wir haben die Tastaturbedienung nach DIN EN 301 549 und WCAG 2.2 Stufe AA überarbeitet.
+Mit Tab erreichen Sie auch Auswahlfelder. Die Eingabetaste aktiviert Knöpfe, Zurückpfeil und Kacheln.
+Nach der Hilfe und nach Rückfragen kehrt der Fokus zum vorherigen Bedienelement zurück.
+Mit Strg+M schalten Sie im Hauptfenster das Mikrofon aus oder ein.
+
+Wir haben die Änderungen selbst mit KI-Unterstützung und automatischen Tests geprüft.
+Tests mit NVDA oder Orca stehen noch aus. Rückmeldungen sind willkommen.
+
 ## Hinweis zum Weckwort
 
 Das Weckwort-Modell „Alexa“ (openWakeWord) ist nicht Teil dieses Pakets. Nach Angabe seiner Quelle steht es unter CC BY-NC-SA, das heißt: nur nichtkommerzielle Nutzung. Bitte lies die Lizenz des Modells, bevor du es benutzt oder weitergibst.
@@ -45,4 +55,4 @@ Das Weckwort-Modell „Alexa“ (openWakeWord) ist nicht Teil dieses Pakets. Nac
 
 ## Windows testen: Tester gesucht
 
-Es gibt ein Windows-Paket (`assistenz-windows-1.3.10-ungetestet.zip` im Release v1.3.10). Es wurde automatisch bei GitHub gebaut und ist auf einem echten Windows-Rechner noch nicht ausprobiert. Wer Windows hat und testen mag: Ordner entpacken, `Assistenz.exe` starten, dann bitte als Issue im Repository berichten, was geht und was nicht. Whisper small und die Weckwort-Modelle (nur nichtkommerziell, siehe „Hinweis zum Weckwort“) liegen im Paket, beim ersten Start wird nichts nachgeladen. Für NVDA und reine Tastaturbedienung gebaut, ein Test mit NVDA steht noch aus, Rückmeldungen sind willkommen. Wir suchen ausdrücklich jemanden, der die Windows-Fassung testet.
+Für 1.3.11 ist das Windows-Paket `assistenz-windows-1.3.11-ungetestet.zip` vorgesehen. Ein Test auf einem echten Windows-Rechner steht noch aus. Wer Windows hat und testen mag: Ordner entpacken, `Assistenz.exe` starten, dann bitte als Issue im Repository berichten, was geht und was nicht. Whisper small und die Weckwort-Modelle (nur nichtkommerziell, siehe „Hinweis zum Weckwort“) liegen im Paket, beim ersten Start wird nichts nachgeladen. Für NVDA und reine Tastaturbedienung gebaut, ein Test mit NVDA steht noch aus, Rückmeldungen sind willkommen. Wir suchen ausdrücklich jemanden, der die Windows-Fassung testet.

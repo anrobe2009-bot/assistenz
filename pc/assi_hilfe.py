@@ -12,7 +12,7 @@ Farben aus assi_farben, Groessen aus der Schrift und dem Fensterfaktor
 import logging
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QDialog, QPlainTextEdit, QPushButton,
+from PySide6.QtWidgets import (QApplication, QDialog, QPlainTextEdit, QPushButton,
                                QVBoxLayout)
 
 import assi_farben as FARBEN
@@ -36,6 +36,7 @@ KUERZEL = (
     ("F vier", "öffnet die Einstellungen."),
     ("F sechs", "öffnet die Agentenverwaltung."),
     ("F sieben", "beendet die Pause."),
+    ("Strg und M", "schaltet das Mikrofon aus oder wieder an."),
     ("Rollen-Taste", "legt bei einem Anruf auf und hält die Ansage an."),
     ("Strg und Q", "beendet das Programm."),
 )
@@ -112,12 +113,26 @@ class Hilfedialog(QDialog):
                "dicke": max(3, int(f["fokus_dicke"] * faktor))})
 
 
+def fokus_zurueck(fenster, vorher):
+    """Nach einem Dialog: Das Elternfenster wird aktiv, der Fokus geht
+    zurueck auf das Element davor (WCAG 2.4.3)."""
+    try:
+        if fenster is not None:
+            fenster.window().activateWindow()
+        if vorher is not None:
+            vorher.setFocus(Qt.OtherFocusReason)
+    except Exception as fehler:
+        _log.warning("Fokus zurueck: %s", fehler)
+
+
 def zeigen(eltern=None):
     """Oeffnet die Hilfe und wartet, bis sie geschlossen wird."""
     try:
+        vorher = QApplication.focusWidget()
         dialog = Hilfedialog(eltern)
         dialog.exec()
         dialog.deleteLater()
+        fokus_zurueck(eltern, vorher)
         return True
     except Exception as fehler:
         _log.error("Hilfe: %s", fehler)

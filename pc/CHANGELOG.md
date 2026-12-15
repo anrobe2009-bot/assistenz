@@ -1,5 +1,15 @@
 # Änderungen
 
+## Neu in 1.3.11 (PC)
+
+Wir haben die Tastaturbedienung nach DIN EN 301 549 und WCAG 2.2 Stufe AA überarbeitet.
+Mit Tab erreichen Sie auch Auswahlfelder. Die Eingabetaste aktiviert Knöpfe, Zurückpfeil und Kacheln.
+Nach der Hilfe und nach Rückfragen kehrt der Fokus zum vorherigen Bedienelement zurück.
+Mit Strg+M schalten Sie im Hauptfenster das Mikrofon aus oder ein.
+
+Wir haben die Änderungen selbst mit KI-Unterstützung und automatischen Tests geprüft.
+Tests mit NVDA oder Orca stehen noch aus. Rückmeldungen sind willkommen.
+
 ## 1.3.10 (13.12.2026)
 
 - Startwächter (`assi_start.py`): Der Start hat Zeitgrenzen. Hängt ein Schritt, wird er gemeldet, statt dass das Programm stumm stehen bleibt.

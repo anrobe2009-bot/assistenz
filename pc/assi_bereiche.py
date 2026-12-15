@@ -131,6 +131,14 @@ class Bereich(QAbstractButton):
             text = "%s. %s" % (text, beschreibung)
         self.vorlesen.emit(text)
 
+    def keyPressEvent(self, ereignis):
+        """Eingabe loest wie die Leertaste aus (Tastaturbedienung)."""
+        if (ereignis.key() in (Qt.Key_Return, Qt.Key_Enter)
+                and self.isEnabled()):
+            self.click()
+            return
+        super().keyPressEvent(ereignis)
+
     def mousePressEvent(self, ereignis):
         self._gelesen = False
         self._halten.start()

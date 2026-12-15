@@ -1186,6 +1186,9 @@ class Lisa(QMainWindow):
         # nicht - kein Echo, keine Verzoegerung, kein Missverstaendnis.
         QShortcut(QKeySequence("Escape"), self, activated=self._abbrechen)
         QShortcut(QKeySequence("F2"), self, activated=self._einmessen)
+        # Tastaturweg zum Tray-Menuepunkt "Mikrofon aus/an".
+        QShortcut(QKeySequence("Ctrl+M"), self,
+                  activated=self._mikrofon_umschalten)
         # PATCH-MARKE: f1-hilfe-13-dezember
         QShortcut(QKeySequence("F1"), self, activated=self._hilfe_zeigen)
         # PATCH-MARKE: tastenregel-13-dezember

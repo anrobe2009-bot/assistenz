@@ -4,6 +4,16 @@ Assistenz ist eine Sprachassistentin für Blinde und stark Sehbehinderte. Sie l�
 
 Lizenz: GNU General Public License Version 3, siehe [LICENSE](LICENSE). Drittsoftware: [DRITTLIZENZEN.md](DRITTLIZENZEN.md).
 
+## Neu in 1.3.11 (PC)
+
+Wir haben die Tastaturbedienung nach DIN EN 301 549 und WCAG 2.2 Stufe AA überarbeitet.
+Mit Tab erreichen Sie auch Auswahlfelder. Die Eingabetaste aktiviert Knöpfe, Zurückpfeil und Kacheln.
+Nach der Hilfe und nach Rückfragen kehrt der Fokus zum vorherigen Bedienelement zurück.
+Mit Strg+M schalten Sie im Hauptfenster das Mikrofon aus oder ein.
+
+Wir haben die Änderungen selbst mit KI-Unterstützung und automatischen Tests geprüft.
+Tests mit NVDA oder Orca stehen noch aus. Rückmeldungen sind willkommen.
+
 ## Voraussetzungen
 
 - Python 3.12 (so steht es in `requirements.txt`).
@@ -68,4 +78,4 @@ Die Weckwort-Modelle (openWakeWord: Alexa, Hey Jarvis, Hey Mycroft, Hey Rhasspy)
 
 ## Windows testen: Tester gesucht
 
-Es gibt ein Windows-Paket (`assistenz-windows-1.3.10-ungetestet.zip` im Release v1.3.10). Es wurde automatisch bei GitHub gebaut und ist auf einem echten Windows-Rechner noch nicht ausprobiert. Wer Windows hat und testen mag: Ordner entpacken, `Assistenz.exe` starten, dann bitte als Issue im Repository berichten, was geht und was nicht. Die Weckwort-Modelle (nur nichtkommerziell, siehe „Hinweis zum Weckwort“) liegen im Paket, beim ersten Start wird nichts nachgeladen. Für NVDA und reine Tastaturbedienung gebaut, ein Test mit NVDA steht noch aus, Rückmeldungen sind willkommen. Wir suchen ausdrücklich jemanden, der die Windows-Fassung testet.
+Für 1.3.11 ist das Windows-Paket `assistenz-windows-1.3.11-ungetestet.zip` vorgesehen. Ein Test auf einem echten Windows-Rechner steht noch aus. Wer Windows hat und testen mag: Ordner entpacken, `Assistenz.exe` starten, dann bitte als Issue im Repository berichten, was geht und was nicht. Die Weckwort-Modelle (nur nichtkommerziell, siehe „Hinweis zum Weckwort“) liegen im Paket, beim ersten Start wird nichts nachgeladen. Für NVDA und reine Tastaturbedienung gebaut, ein Test mit NVDA steht noch aus, Rückmeldungen sind willkommen. Wir suchen ausdrücklich jemanden, der die Windows-Fassung testet.
