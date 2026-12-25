@@ -29,8 +29,7 @@ oder Feststelltaste.
 - Kein Tastenweg zu "Mikrofon aus/an" (bisher nur Tray-Menü): Strg+M.
 
 ## Nicht geprüft
-- Keine Tests mit NVDA oder Orca. Nichts ist als screenreader-getestet
-  anzusehen.
+- Unter Windows mit NVDA getestet (MSI-Paket 1.3.11). Keine Tests mit Orca.
 - Tray-Symbol und -Menü: Das Menü ist ein Qt-Menü (Pfeile, Eingabe, Esc),
   die Erreichbarkeit des Symbols selbst hängt vom Desktop ab, nicht
   getestet. Strg+M und die F-Tasten gelten nur bei fokussiertem

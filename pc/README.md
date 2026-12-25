@@ -12,7 +12,7 @@ Nach der Hilfe und nach Rückfragen kehrt der Fokus zum vorherigen Bedienelement
 Mit Strg+M schalten Sie im Hauptfenster das Mikrofon aus oder ein.
 
 Wir haben die Änderungen selbst mit KI-Unterstützung und automatischen Tests geprüft.
-Tests mit NVDA oder Orca stehen noch aus. Rückmeldungen sind willkommen.
+Unter Windows mit NVDA getestet. Tests mit Orca stehen noch aus. Rückmeldungen sind willkommen.
 
 ## Voraussetzungen
 
@@ -78,4 +78,4 @@ Die Weckwort-Modelle (openWakeWord: Alexa, Hey Jarvis, Hey Mycroft, Hey Rhasspy)
 
 ## Windows testen: Tester gesucht
 
-Für 1.3.11 ist das Windows-Paket `assistenz-windows-1.3.11-ungetestet.zip` vorgesehen. Ein Test auf einem echten Windows-Rechner steht noch aus. Wer Windows hat und testen mag: Ordner entpacken, `Assistenz.exe` starten, dann bitte als Issue im Repository berichten, was geht und was nicht. Die Weckwort-Modelle (nur nichtkommerziell, siehe „Hinweis zum Weckwort“) liegen im Paket, beim ersten Start wird nichts nachgeladen. Für NVDA und reine Tastaturbedienung gebaut, ein Test mit NVDA steht noch aus, Rückmeldungen sind willkommen. Wir suchen ausdrücklich jemanden, der die Windows-Fassung testet.
+Unter Windows mit NVDA getestet ist das MSI-Paket 1.3.11, Download auf https://ki-stammtisch-cologne.de/programme.html. Das Paket `assistenz-windows-1.3.11-ungetestet.zip` hier auf GitHub ist ein früherer Bau und selbst nicht getestet. Wer das ZIP ausprobieren mag: Ordner entpacken, `Assistenz.exe` starten, dann bitte als Issue im Repository berichten, was geht und was nicht. Die Weckwort-Modelle (nur nichtkommerziell, siehe „Hinweis zum Weckwort“) liegen im Paket, beim ersten Start wird nichts nachgeladen. Für NVDA und reine Tastaturbedienung gebaut, Rückmeldungen sind willkommen.
