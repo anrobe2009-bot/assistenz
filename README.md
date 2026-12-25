@@ -40,7 +40,7 @@ Die PC-Fassung liegt im Ordner `pc/` (Python, eigene README dort). Sie ist noch 
 
 ## Neu in 1.3.11 (PC)
 
-Wir haben die Tastaturbedienung nach DIN EN 301 549 und WCAG 2.2 Stufe AA überarbeitet.
+Wir haben die Tastaturbedienung überarbeitet. Wir halten uns an die Vorgaben der DIN EN 301 549, soweit es uns möglich ist. Nicht geprüft und nicht zertifiziert.
 Mit Tab erreichen Sie auch Auswahlfelder. Die Eingabetaste aktiviert Knöpfe, Zurückpfeil und Kacheln.
 Nach der Hilfe und nach Rückfragen kehrt der Fokus zum vorherigen Bedienelement zurück.
 Mit Strg+M schalten Sie im Hauptfenster das Mikrofon aus oder ein.
